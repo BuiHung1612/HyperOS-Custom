@@ -1,0 +1,14 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="fcm_apps_title">FCM app assistant</string>
+    <string name="fcm_apps_summary">Detect installed apps that declare standard FCM/GCM receive components, then verify their HyperOS Autostart state when the ROM exposes it.</string>
+    <string name="scan_fcm_apps">Scan FCM apps</string>
+    <string name="autostart_enabled">Enabled</string>
+    <string name="autostart_partial">Partial</string>
+    <string name="autostart_disabled">Disabled</string>
+    <string name="fcm_detection_note">Autostart status is read-only and best-effort. Unknown means HyperOS blocked or did not expose the vendor AppOps query; HyperOS Custom never treats Unknown as Disabled.</string>
+    <string name="appearance_title">Appearance</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+</resources>

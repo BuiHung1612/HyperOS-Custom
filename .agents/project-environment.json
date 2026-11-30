@@ -1,0 +1,21 @@
+{
+  "project": "HyperOS Custom",
+  "is_react_native": false,
+  "is_native_android": true,
+  "is_native_ios": false,
+  "language": "Kotlin",
+  "ui": "Jetpack Compose / Material 3",
+  "application_id": "com.slowbuild.hyperoscustom",
+  "version": "0.1.0",
+  "java": 17,
+  "gradle_wrapper": "8.7",
+  "agp": "8.6.1",
+  "kotlin_plugin": "2.1.20",
+  "compile_sdk": 35,
+  "min_sdk": 21,
+  "target_sdk": 22,
+  "checks": "./gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease :app:lintDebug",
+  "physical_ui_tests": "tools/test_device.sh <adb-serial>",
+  "device_policy": "Use the connected HyperOS phone. Do not boot an emulator.",
+  "inspection": "Initial argent-environment-inspector result described native Android Java at 399af21; updated after the Kotlin and Compose migration."
+}

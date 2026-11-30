@@ -1,0 +1,31 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">HyperOS Custom</string>
+    <string name="label_key">설정 키</string>
+    <string name="label_item">필수 항목</string>
+    <string name="save_configuration">설정 저장</string>
+    <string name="wake_fcm">FCM 지금 다시 연결</string>
+    <string name="open_fcm_diag">FCM 진단 열기</string>
+    <string name="current_value_title">현재 허용 목록 값</string>
+    <string name="language">언어</string>
+    <string name="follow_system">시스템 설정 따르기</string>
+    <string name="default_key">MILLET_NO_RESTRICT_APP</string>
+    <string name="automatic_protection">자동 보호</string>
+    <string name="persistent_notification">상시 알림</string>
+    <string name="actions_title">도구</string>
+    <string name="advanced_title">고급 설정</string>
+    <string name="status_attention">확인 필요</string>
+    <string name="status_label_permission">시스템 설정 변경</string>
+    <string name="status_label_required_item">필수 항목 존재</string>
+    <string name="status_value_granted">허용됨</string>
+    <string name="status_value_not_granted">허용되지 않음</string>
+    <string name="status_value_yes">예</string>
+    <string name="status_value_no">아니요</string>
+    <string name="saved">설정을 저장했습니다</string>
+    <string name="missing_current">(없음)</string>
+    <string name="permission_missing">시스템 설정 변경 권한이 없습니다</string>
+    <string name="diagnostics_unavailable">FCM 진단 화면을 찾을 수 없습니다</string>
+    <string name="write_rejected">시스템이 쓰기를 거부했습니다</string>
+    <string name="notification_channel_name">HyperOS Custom 보호</string>
+    <string name="notification_channel_description">자동 FCM 보호 안정성을 유지하기 위한 낮은 우선순위 알림</string>
+</resources>

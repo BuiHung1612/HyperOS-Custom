@@ -1,0 +1,45 @@
+package com.slowbuild.hyperoscustom
+
+/** Pure repair policy. Missing or empty values never become an invented whitelist. */
+internal object WhitelistGuard {
+    interface Store {
+        fun read(): String?
+        fun canWrite(): Boolean
+        fun write(value: String): Boolean
+    }
+    enum class State {
+        PRESENT, REPAIRED, MISSING, EMPTY, UNSUPPORTED_FORMAT, READ_FAILED, PERMISSION_DENIED,
+        WRITE_REJECTED, WRITE_FAILED, VERIFY_FAILED, INVALID_PACKAGE
+    }
+    data class Outcome(val state: State, val value: String?) {
+        val success get() = state == State.PRESENT || state == State.REPAIRED
+        val changed get() = state == State.REPAIRED
+    }
+    private val packagePattern = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")
+
+    fun repair(store: Store, required: Set<String>): Outcome {
+        val current = try { store.read() } catch (_: RuntimeException) {
+            return Outcome(State.READ_FAILED, null)
+        } ?: return Outcome(State.MISSING, null)
+        val packages = parse(current)
+        if (packages.isEmpty()) return Outcome(State.EMPTY, current)
+        if (!hasValidFormat(current)) return Outcome(State.UNSUPPORTED_FORMAT, current)
+        if (required.isEmpty() || required.any { !packagePattern.matches(it) }) return Outcome(State.INVALID_PACKAGE, current)
+        if (packages.containsAll(required)) return Outcome(State.PRESENT, current)
+        try {
+            if (!store.canWrite()) return Outcome(State.PERMISSION_DENIED, current)
+            packages.addAll(required)
+            if (!store.write(packages.joinToString(","))) return Outcome(State.WRITE_REJECTED, current)
+        } catch (_: RuntimeException) { return Outcome(State.WRITE_FAILED, current) }
+        return try {
+            val verified = store.read()
+            // Verify original entries too: another writer may have replaced our update.
+            Outcome(if (hasValidFormat(verified) && parse(verified).containsAll(packages)) State.REPAIRED else State.VERIFY_FAILED, verified)
+        } catch (_: RuntimeException) { Outcome(State.READ_FAILED, null) }
+    }
+
+    fun hasValidFormat(value: String?) = parse(value).all(packagePattern::matches)
+    fun contains(value: String?, packageName: String) = packageName.trim() in parse(value)
+    private fun parse(value: String?) = value.orEmpty().split(',').map(String::trim)
+        .filter(String::isNotEmpty).toCollection(linkedSetOf())
+}

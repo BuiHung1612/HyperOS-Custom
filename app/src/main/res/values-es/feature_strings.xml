@@ -1,0 +1,14 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="fcm_apps_title">Asistente de apps FCM</string>
+    <string name="fcm_apps_summary">Detecta apps instaladas que declaran componentes estándar de recepción FCM/GCM y verifica su estado de inicio automático cuando HyperOS lo permite.</string>
+    <string name="scan_fcm_apps">Buscar apps FCM</string>
+    <string name="autostart_enabled">Activado</string>
+    <string name="autostart_partial">Parcial</string>
+    <string name="autostart_disabled">Desactivado</string>
+    <string name="fcm_detection_note">El estado de inicio automático se consulta en modo solo lectura y de forma aproximada. «Desconocido» significa que HyperOS bloquea o no expone la consulta AppOps del fabricante; HyperOS Custom nunca lo interpreta como desactivado.</string>
+    <string name="appearance_title">Apariencia</string>
+    <string name="theme_system">Sistema</string>
+    <string name="theme_light">Claro</string>
+    <string name="theme_dark">Oscuro</string>
+</resources>

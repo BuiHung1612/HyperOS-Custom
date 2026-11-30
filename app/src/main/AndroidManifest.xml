@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Private HyperOS whitelist access intentionally uses the legacy WRITE_SETTINGS path. -->
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!--
+      Narrow package visibility only for the signals HyperOS Custom needs. This avoids
+      QUERY_ALL_PACKAGES while allowing best-effort discovery of FCM/GCM receivers
+      and the Google Play services diagnostics activity.
+    -->
+    <queries>
+        <intent>
+            <action android:name="com.google.firebase.MESSAGING_EVENT" />
+        </intent>
+        <intent>
+            <action android:name="com.google.android.c2dm.intent.RECEIVE" />
+        </intent>
+        <package android:name="com.google.android.gms" />
+        <package android:name="com.google.android.gsf" />
+        <package android:name="app.revanced.android.gms" />
+        <package android:name="com.miui.securitycenter" />
+        <package android:name="com.miui.powerkeeper" />
+    </queries>
+
+    <application
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:theme="@style/AppTheme"
+        android:localeConfig="@xml/locales_config"
+        android:supportsRtl="true">
+
+        <!--
+          HyperOS Custom intentionally targets SDK 22 so WRITE_SETTINGS can modify Xiaomi's
+          private Settings.System whitelist. Old-target apps can otherwise be placed
+          into legacy aspect-ratio compatibility mode on tall modern displays, which
+          HyperOS shows as a large black area below the app. Explicitly opt the main
+          activity into modern tall/resizable layouts while keeping targetSdk 22.
+        -->
+        <meta-data
+            android:name="android.max_aspect"
+            android:value="3.0" />
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:resizeableActivity="true"
+            android:maxAspectRatio="3.0"
+            android:configChanges="screenSize|orientation|keyboardHidden|uiMode">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:enabled="true"
+            android:exported="true"
+            android:multiprocess="false"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+
+        <service
+            android:name=".GuardService"
+            android:exported="false"
+            android:stopWithTask="false" />
+
+        <receiver
+            android:name=".BootReceiver"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+            <receiver android:name=".UpdateInstallReceiver" android:exported="false">
+            <intent-filter><action android:name="com.slowbuild.hyperoscustom.UPDATE_INSTALL_RESULT" /></intent-filter>
+        </receiver>
+    </application>
+</manifest>

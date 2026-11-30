@@ -1,0 +1,31 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">HyperOS Custom</string>
+    <string name="label_key">Chave de definições</string>
+    <string name="label_item">Item obrigatório</string>
+    <string name="save_configuration">Guardar configuração</string>
+    <string name="wake_fcm">Ativar FCM agora</string>
+    <string name="open_fcm_diag">Abrir diagnóstico FCM</string>
+    <string name="current_value_title">Valor atual da lista de permissões</string>
+    <string name="language">Idioma</string>
+    <string name="follow_system">Seguir sistema</string>
+    <string name="default_key">MILLET_NO_RESTRICT_APP</string>
+    <string name="automatic_protection">Proteção automática</string>
+    <string name="persistent_notification">Notificação permanente</string>
+    <string name="actions_title">Ferramentas</string>
+    <string name="advanced_title">Configuração avançada</string>
+    <string name="status_attention">Requer atenção</string>
+    <string name="status_label_permission">Alterar definições</string>
+    <string name="status_label_required_item">Item obrigatório presente</string>
+    <string name="status_value_granted">Permitido</string>
+    <string name="status_value_not_granted">Não permitido</string>
+    <string name="status_value_yes">Sim</string>
+    <string name="status_value_no">Não</string>
+    <string name="saved">Configuração guardada</string>
+    <string name="missing_current">(em falta)</string>
+    <string name="permission_missing">A permissão para alterar definições do sistema não foi concedida</string>
+    <string name="diagnostics_unavailable">O diagnóstico FCM não foi encontrado</string>
+    <string name="write_rejected">O sistema rejeitou a escrita</string>
+    <string name="notification_channel_name">Proteção HyperOS Custom</string>
+    <string name="notification_channel_description">Notificação de baixa prioridade usada para manter fiável a proteção FCM automática</string>
+</resources>

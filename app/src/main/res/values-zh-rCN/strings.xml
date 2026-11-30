@@ -1,0 +1,31 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">HyperOS Custom</string>
+    <string name="label_key">设置项 Key</string>
+    <string name="label_item">必需项</string>
+    <string name="save_configuration">保存配置</string>
+    <string name="wake_fcm">立即唤醒 FCM</string>
+    <string name="open_fcm_diag">打开 FCM 诊断</string>
+    <string name="current_value_title">当前白名单值</string>
+    <string name="language">语言</string>
+    <string name="follow_system">跟随系统</string>
+    <string name="default_key">MILLET_NO_RESTRICT_APP</string>
+    <string name="automatic_protection">自动保护</string>
+    <string name="persistent_notification">常驻通知</string>
+    <string name="actions_title">工具</string>
+    <string name="advanced_title">高级配置</string>
+    <string name="status_attention">需要处理</string>
+    <string name="status_label_permission">修改系统设置</string>
+    <string name="status_label_required_item">必需项存在</string>
+    <string name="status_value_granted">已授权</string>
+    <string name="status_value_not_granted">未授权</string>
+    <string name="status_value_yes">是</string>
+    <string name="status_value_no">否</string>
+    <string name="saved">配置已保存</string>
+    <string name="missing_current">（缺失）</string>
+    <string name="permission_missing">尚未授予“修改系统设置”权限</string>
+    <string name="diagnostics_unavailable">未找到 FCM 诊断界面</string>
+    <string name="write_rejected">系统拒绝写入</string>
+    <string name="notification_channel_name">HyperOS Custom 保护</string>
+    <string name="notification_channel_description">用于维持自动 FCM 保护可靠性的低优先级通知</string>
+</resources>

@@ -1,0 +1,14 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="fcm_apps_title">FCM 應用程式助手</string>
+    <string name="fcm_apps_summary">自動偵測宣告標準 FCM/GCM 接收元件的已安裝應用程式，並在 HyperOS 允許讀取時驗證它們的自啟動狀態。</string>
+    <string name="scan_fcm_apps">掃描 FCM 應用程式</string>
+    <string name="autostart_enabled">已開啟</string>
+    <string name="autostart_partial">部分開啟</string>
+    <string name="autostart_disabled">未開啟</string>
+    <string name="fcm_detection_note">自啟動狀態只做唯讀、盡力而為的偵測。「未知」表示 HyperOS 阻止或未公開對應的廠商 AppOps 查詢；HyperOS Custom 不會把未知誤判為未開啟。</string>
+    <string name="appearance_title">外觀</string>
+    <string name="theme_system">跟隨系統</string>
+    <string name="theme_light">淺色</string>
+    <string name="theme_dark">深色</string>
+</resources>
