@@ -2,7 +2,7 @@
 
 Bộ công cụ HyperOS do **HUNGBUI / Slowbuild** phát triển. Viết bằng **Kotlin**, giao diện **Jetpack Compose / Material 3**. Package: `com.slowbuild.hyperoscustom`; phiên bản: `1.0.0`.
 
-<img src="docs/icon.png" width="128" alt="HyperOS Custom icon" />
+<img src="docs/app-icon.png" width="128" alt="HyperOS Custom icon" />
 
 Màn hình chính có thẻ trạng thái với nút **Enable protection / Check & repair**, dòng **Next** (bấm được, đưa thẳng tới bước cần làm) và lưới 2×2 bốn thẻ: **Push service**, **Protected apps**, **Autostart automation** (Shizuku) và **Advanced options**. Bấm thẻ nào thì mở màn tương ứng. Giao diện chỉ có hai kiểu đen thuần / trắng (hoặc theo hệ thống); nút ở góc trên phải đổi nhanh. Phần **Advanced options** chứa công tắc thủ công, lịch sử, whitelist, reconnect, quét ứng dụng, cấu hình key/package, ngôn ngữ và **Check for updates**. Các quyền cần xác nhận vẫn mở trang hệ thống; nếu không dùng Shizuku thì app không tự bật được Autostart.
 
