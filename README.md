@@ -1,6 +1,6 @@
 # HyperOS Custom
 
-Bộ công cụ HyperOS do **HUNGBUI / Slowbuild** phát triển. Mã ứng dụng viết bằng **Kotlin**, giao diện **Jetpack Compose / Material 3**. Package: `com.slowbuild.hyperoscustom`; phiên bản: `1.0.0`.
+Bộ công cụ HyperOS do **HUNGBUI / Slowbuild** phát triển. Viết bằng **Kotlin**, giao diện **Jetpack Compose / Material 3**. Package: `com.slowbuild.hyperoscustom`; phiên bản: `1.0.0`.
 
 <img src="docs/icon.png" width="128" alt="HyperOS Custom icon" />
 
@@ -64,12 +64,12 @@ Không chạy cùng lúc với phiên đọc màn hình/instrumentation khác v�
 
 APK debug: `app/build/outputs/apk/debug/app-debug.apk`. Release không có khóa ký là **unsigned**. CI chạy unit test, build, lint và upload APK/report; không tự boot emulator hay phát hành Releases. UI tests cần chạy trên thiết bị kết nối.
 
-Để ký bản phát hành riêng, tạo và giữ cố định khóa mới. Biến môi trường: `HYPEROS_CUSTOM_KEYSTORE_FILE`, `HYPEROS_CUSTOM_KEYSTORE_PASSWORD`, `HYPEROS_CUSTOM_KEY_ALIAS`, `HYPEROS_CUSTOM_KEY_PASSWORD` (mặc định bằng store password). CI dùng secrets `SIGNING_KEYSTORE_BASE64`, `SIGNING_KEYSTORE_PASSWORD`, `SIGNING_KEY_ALIAS`, `SIGNING_KEY_PASSWORD`. Không dùng khóa/cache tác giả gốc.
+Để ký bản phát hành riêng, tạo và giữ cố định khóa mới. Biến môi trường: `HYPEROS_CUSTOM_KEYSTORE_FILE`, `HYPEROS_CUSTOM_KEYSTORE_PASSWORD`, `HYPEROS_CUSTOM_KEY_ALIAS`, `HYPEROS_CUSTOM_KEY_PASSWORD` (mặc định bằng store password). CI dùng secrets `SIGNING_KEYSTORE_BASE64`, `SIGNING_KEYSTORE_PASSWORD`, `SIGNING_KEY_ALIAS`, `SIGNING_KEY_PASSWORD`. 
 
-Application ID mới không tự nhập cấu hình bản gốc. Nếu cài song song, tắt service bản gốc để tránh hai app cùng ghi whitelist. Mã nguồn: https://github.com/BuiHung1612/HyperOS-Custom.
+Nếu máy còn cài FCMGuard-HyperOS (app khác), tắt service của nó để tránh hai app cùng ghi whitelist. Mã nguồn: https://github.com/BuiHung1612/HyperOS-Custom.
 
-## Nguồn gốc và giấy phép
+## Giấy phép
 
-Fork từ FCMGuard-HyperOS, tác giả gốc Yijie Gao (ReedGAOOO), nền tảng commit `399af21`. Các thay đổi và định hướng HyperOS Custom thuộc HUNGBUI / Slowbuild. Giữ thông báo bản quyền gốc cùng giấy phép MIT trong [LICENSE](LICENSE).
+MIT, xem [LICENSE](LICENSE).
 
 Tài liệu điều tra nền tảng: https://github.com/dingwen07/hyperos-fcm-fix
