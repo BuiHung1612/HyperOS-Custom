@@ -30,7 +30,10 @@
     <string name="ui_view_all" tools:ignore="MissingTranslation">View all %1$d apps</string>
     <string name="ui_show_all_apps" tools:ignore="MissingTranslation">Show all apps</string>
     <string name="ui_tile_none" tools:ignore="MissingTranslation">None added</string>
-    <string name="ui_tile_apps" tools:ignore="MissingTranslation">%1$d apps</string>
+    <plurals name="ui_tile_apps" tools:ignore="MissingTranslation">
+        <item quantity="one">%1$d app</item>
+        <item quantity="other">%1$d apps</item>
+    </plurals>
     <string name="ui_tile_on" tools:ignore="MissingTranslation">On</string>
     <string name="ui_tile_off" tools:ignore="MissingTranslation">Off</string>
     <string name="ui_tile_setup" tools:ignore="MissingTranslation">Needs setup</string>

@@ -231,7 +231,7 @@ internal fun GuardDashboard(
                                     StatusPill(stringResource(if (pushOk) R.string.autostart_enabled else R.string.status_attention), pushOk)
                                 }
                                 GridTile(Icons.Outlined.Lock, stringResource(R.string.ui_protected_apps),
-                                    if (extra.isEmpty()) stringResource(R.string.ui_tile_none) else stringResource(R.string.ui_tile_apps, extra.size),
+                                    if (extra.isEmpty()) stringResource(R.string.ui_tile_none) else LocalContext.current.resources.getQuantityString(R.plurals.ui_tile_apps, extra.size, extra.size),
                                     { if (!busy) { if (apps == null) onScan(); dialog = "apps" } }, "select_apps", Modifier.weight(1f).fillMaxHeight())
                             }
                             Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
