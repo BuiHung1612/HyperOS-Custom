@@ -29,7 +29,7 @@ An optimized release build was signed with the local Android debug key for insta
 - After UI use: **69,896 KiB PSS while UI was open** and **73,852 KiB shortly after going Home**. Cold-service memory is not the app's permanent memory footprint; Android may retain UI/runtime caches in the shared process.
 - No wake lock, alarm or periodic app scan is used. Whitelist events and the non-waking 30-minute fallback drive background checks. UI refresh is event-based, not a repeating poll.
 
-These short observations do not measure battery drain, deep sleep, long-duration survival, reboot recovery or end-to-end notification delivery. HyperOS may still stop the service or change Autostart policy. Shizuku and automatic Autostart repair are not implemented.
+These short observations do not measure battery drain, deep sleep, long-duration survival, reboot recovery or end-to-end notification delivery. HyperOS may still stop the service or change Autostart policy. This file describes the 0.1.0 test build. Optional Shizuku Autostart repair was added later and is not covered here.
 
 ## Delivery
 
