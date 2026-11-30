@@ -116,7 +116,6 @@ internal fun GuardDashboard(
     onInstallUpdate: () -> Unit = {},
     onAppSettings: (String) -> Unit = {},
     onAppearance: (String) -> Unit = {},
-    onLanguage: (String) -> Unit = {},
 ) {
     var advanced by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = advanced) { advanced = false }
@@ -136,7 +135,7 @@ internal fun GuardDashboard(
                 }
                 val resources = LocalContext.current.resources
                 val monogram = remember(resources) {
-                    android.graphics.BitmapFactory.decodeResource(resources, R.drawable.app_monogram).asImageBitmap()
+                    android.graphics.BitmapFactory.decodeResource(resources, R.drawable.app_icon).asImageBitmap()
                 }
                 Image(monogram, null, Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)))
                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
@@ -335,8 +334,6 @@ internal fun GuardDashboard(
                     item {
                         SectionCard {
                             ActionRow(stringResource(R.string.appearance_title), stringResource(R.string.ui_appearance_modes), { dialog = "appearance" }, "appearance")
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            ActionRow(stringResource(R.string.language), LocalConfiguration.current.localesName(), { dialog = "language" }, "language")
                         }
                     }
                     item {
@@ -397,13 +394,6 @@ internal fun GuardDashboard(
         "appearance" -> ChoiceDialog(stringResource(R.string.appearance_title), listOf(
             stringResource(R.string.theme_system), stringResource(R.string.theme_light), stringResource(R.string.theme_dark)),
             onDismiss = { dialog = null }) { dialog = null; onAppearance(listOf("system", "light", "dark")[it]) }
-        "language" -> {
-            val codes = listOf("system", "en", "zh-CN", "zh-TW", "fr", "ja", "ko", "es", "pt", "de", "ru")
-            ChoiceDialog(stringResource(R.string.language), listOf(stringResource(R.string.follow_system), "English", "简体中文", "繁體中文",
-                "Français", "日本語", "한국어", "Español", "Português", "Deutsch", "Русский"), onDismiss = { dialog = null }) {
-                dialog = null; onLanguage(codes[it])
-            }
-        }
         "advanced" -> AdvancedDialog(state, onDismiss = { dialog = null }) { key, item -> dialog = null; onSaveConfig(key, item) }
     }
 }
@@ -553,8 +543,6 @@ internal fun GuardDashboard(
 @Composable private fun yesNo(value: Boolean) = stringResource(if (value) R.string.status_value_yes else R.string.status_value_no)
 @Composable private fun formatTime(value: Long) = if (value == 0L) stringResource(R.string.never)
     else DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(value))
-@Suppress("DEPRECATION") private fun android.content.res.Configuration.localesName(): String =
-    if (android.os.Build.VERSION.SDK_INT >= 24) locales[0].getDisplayName(locales[0]) else locale.getDisplayName(locale)
 
 @Preview(widthDp = 360, heightDp = 800, showBackground = true)
 @Composable private fun DashboardPreview() { HyperOsCustomTheme("light") { GuardDashboard(GuardUiState()) } }

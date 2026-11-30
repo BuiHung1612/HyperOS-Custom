@@ -22,3 +22,5 @@ local.properties
 
 # Local delivery artifacts
 artifacts/
+__pycache__/
+*.pyc

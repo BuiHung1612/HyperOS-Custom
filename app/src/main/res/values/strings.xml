@@ -7,14 +7,12 @@
     <string name="wake_fcm">Wake FCM now</string>
     <string name="open_fcm_diag">Open FCM diagnostics</string>
     <string name="current_value_title">Current whitelist value</string>
-    <string name="language">Language</string>
-    <string name="follow_system">Follow system</string>
     <string name="default_key">MILLET_NO_RESTRICT_APP</string>
     <string name="automatic_protection">Automatic protection</string>
     <string name="persistent_notification">Persistent notification</string>
     <string name="actions_title">Tools</string>
     <string name="advanced_title">Advanced configuration</string>
-    <string name="status_protected" tools:ignore="MissingTranslation">Monitoring verified</string>
+    <string name="status_protected">Monitoring verified</string>
     <string name="status_attention">Needs attention</string>
     <string name="status_label_permission">Modify settings</string>
     <string name="status_label_required_item">Required item present</string>
@@ -22,51 +20,44 @@
     <string name="status_value_not_granted">Not granted</string>
     <string name="status_value_yes">Yes</string>
     <string name="status_value_no">No</string>
-    <string name="status_label_self_whitelist" tools:ignore="MissingTranslation">Guard whitelist</string>
-    <string name="status_label_self_autostart" tools:ignore="MissingTranslation">Guard Autostart</string>
+    <string name="status_label_self_whitelist">Guard whitelist</string>
+    <string name="status_label_self_autostart">Guard Autostart</string>
     <string name="saved">Configuration saved</string>
-    <string name="repaired" tools:ignore="MissingTranslation">Whitelist update verified; notification delivery is untested</string>
-    <string name="already_protected" tools:ignore="MissingTranslation">Required package present; notification delivery is untested</string>
+    <string name="repaired">Whitelist update verified; notification delivery is untested</string>
+    <string name="already_protected">Required package present; notification delivery is untested</string>
     <string name="missing_current">(missing)</string>
     <string name="permission_missing">Modify system settings permission is not granted</string>
-    <string name="wake_sent" tools:ignore="MissingTranslation">Heartbeat broadcast requested; delivery unverified</string>
+    <string name="wake_sent">Heartbeat broadcast requested; delivery unverified</string>
     <string name="diagnostics_unavailable">FCM diagnostics activity was not found</string>
     <string name="write_rejected">System rejected the write</string>
     <string name="notification_channel_name">HyperOS Custom protection</string>
     <string name="notification_channel_description">Low-priority notification used to keep automatic FCM protection reliable</string>
-    <string name="notification_active" tools:ignore="MissingTranslation">Service running · whitelist checked</string>
-    <string name="whitelist_missing" tools:ignore="MissingTranslation">Whitelist key is absent. Compatibility is unknown; no value was written. Check this ROM.</string>
-    <string name="whitelist_empty" tools:ignore="MissingTranslation">Whitelist is empty. Compatibility is unknown; no value was written. Check this ROM.</string>
-    <string name="whitelist_read_failed" tools:ignore="MissingTranslation">Cannot read whitelist. No repair confirmed; check ROM compatibility and permissions.</string>
-    <string name="whitelist_write_failed" tools:ignore="MissingTranslation">Whitelist write failed. No repair confirmed.</string>
-    <string name="whitelist_verify_failed" tools:ignore="MissingTranslation">Whitelist read-back did not confirm the update. No repair confirmed.</string>
-    <string name="invalid_package" tools:ignore="MissingTranslation">Invalid package name. No value was written.</string>
-    <string name="autostart_warning" tools:ignore="MissingTranslation">Autostart disabled or partially enabled: %1$s. Open its settings and check Autostart.</string>
-    <string name="autostart_unverified" tools:ignore="MissingTranslation">Autostart has not been verified. Check the guard and the push service (MicroG RE) in HyperOS settings.</string>
-    <string name="check_pending" tools:ignore="MissingTranslation">Service running · check pending</string>
-    <string name="reconnect_unverified" tools:ignore="MissingTranslation">Reconnect is unverified for this provider; no broadcast sent.</string>
-    <string name="select_provider" tools:ignore="MissingTranslation">Choose push service</string>
-    <string name="target_settings" tools:ignore="MissingTranslation">Push service settings / Autostart</string>
-    <string name="service_running" tools:ignore="MissingTranslation">Running</string>
-    <string name="service_not_running" tools:ignore="MissingTranslation">Not running</string>
-    <string name="service_status" tools:ignore="MissingTranslation">Guard service</string>
-    <string name="never" tools:ignore="MissingTranslation">Never</string>
-    <string name="no_error" tools:ignore="MissingTranslation">None</string>
-    <string name="observer_failed" tools:ignore="MissingTranslation">Cannot watch whitelist changes. Only the fallback check is available.</string>
-    <string name="service_start_failed" tools:ignore="MissingTranslation">Service could not start: %1$s</string>
-    <string name="whitelist_unsupported" tools:ignore="MissingTranslation">Unrecognized whitelist format. No repair confirmed; check ROM compatibility.</string>
-    <string name="ui_save" tools:ignore="MissingTranslation">Save</string>
-    <string name="ui_protected_apps" tools:ignore="MissingTranslation">Protected apps</string>
-    <string name="ui_protected_apps_summary" tools:ignore="MissingTranslation">Optional. Add apps that still miss notifications while the phone sleeps.</string>
-    <string name="ui_choose_apps" tools:ignore="MissingTranslation">Add or remove apps</string>
-    <string name="ui_next_permission" tools:ignore="MissingTranslation">Next: allow “Modify system settings”, then tap the button.</string>
-    <string name="ui_next_enable" tools:ignore="MissingTranslation">Next: tap the button to turn protection on.</string>
-    <string name="ui_next_autostart" tools:ignore="MissingTranslation">Next: turn on Autostart for %1$s.</string>
-    <string name="ui_shizuku_title" tools:ignore="MissingTranslation">Autostart automation</string>
-    <string name="ui_shizuku_optional" tools:ignore="MissingTranslation">Use Shizuku (optional)</string>
-    <string name="ui_shizuku_not_installed" tools:ignore="MissingTranslation">Shizuku is not installed. Tap to get it.</string>
-    <string name="ui_shizuku_not_running" tools:ignore="MissingTranslation">Shizuku is not running. Tap to open it and start the service.</string>
-    <string name="ui_shizuku_needs_permission" tools:ignore="MissingTranslation">Tap to let HyperOS Custom use Shizuku.</string>
-    <string name="ui_shizuku_ready_title" tools:ignore="MissingTranslation">Turn on Autostart automatically</string>
-    <string name="ui_shizuku_ready_summary" tools:ignore="MissingTranslation">Re-enables Autostart for the services and apps above whenever HyperOS turns it off.</string>
+    <string name="notification_active">Service running · whitelist checked</string>
+    <string name="whitelist_missing">Whitelist key is absent. Compatibility is unknown; no value was written. Check this ROM.</string>
+    <string name="whitelist_empty">Whitelist is empty. Compatibility is unknown; no value was written. Check this ROM.</string>
+    <string name="whitelist_read_failed">Cannot read whitelist. No repair confirmed; check ROM compatibility and permissions.</string>
+    <string name="whitelist_write_failed">Whitelist write failed. No repair confirmed.</string>
+    <string name="whitelist_verify_failed">Whitelist read-back did not confirm the update. No repair confirmed.</string>
+    <string name="invalid_package">Invalid package name. No value was written.</string>
+    <string name="autostart_warning">Autostart disabled or partially enabled: %1$s. Open its settings and check Autostart.</string>
+    <string name="autostart_unverified">Autostart has not been verified. Check the guard and the push service (MicroG RE) in HyperOS settings.</string>
+    <string name="check_pending">Service running · check pending</string>
+    <string name="reconnect_unverified">Reconnect is unverified for this provider; no broadcast sent.</string>
+    <string name="select_provider">Choose push service</string>
+    <string name="target_settings">Push service settings / Autostart</string>
+    <string name="service_running">Running</string>
+    <string name="service_not_running">Not running</string>
+    <string name="service_status">Guard service</string>
+    <string name="never">Never</string>
+    <string name="no_error">None</string>
+    <string name="observer_failed">Cannot watch whitelist changes. Only the fallback check is available.</string>
+    <string name="service_start_failed">Service could not start: %1$s</string>
+    <string name="whitelist_unsupported">Unrecognized whitelist format. No repair confirmed; check ROM compatibility.</string>
+    <string name="ui_save">Save</string>
+    <string name="ui_protected_apps">Protected apps</string>
+    <string name="ui_choose_apps">Add or remove apps</string>
+    <string name="ui_next_permission">Next: allow “Modify system settings”, then tap the button.</string>
+    <string name="ui_next_enable">Next: tap the button to turn protection on.</string>
+    <string name="ui_next_autostart">Next: turn on Autostart for %1$s.</string>
+    <string name="ui_shizuku_title">Autostart automation</string>
 </resources>

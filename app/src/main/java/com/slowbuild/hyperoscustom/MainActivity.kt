@@ -50,7 +50,6 @@ class MainActivity : ComponentActivity() {
             }
         } catch (e: RuntimeException) { message = getString(R.string.ui_action_failed, e.javaClass.simpleName) }
     }
-    override fun attachBaseContext(newBase: Context) { super.attachBaseContext(LocaleHelper.apply(newBase)) }
     /** Theme changes recompose in place; recreating the Activity made the whole UI flash. */
     private fun applyBars() {
         val dark = when (themeMode) {
@@ -106,7 +105,6 @@ class MainActivity : ComponentActivity() {
                     onInstallUpdate = ::installUpdate,
                     onAppSettings = { HyperOsSettings.openAppPermissionEditor(this, it) },
                     onAppearance = { ThemeHelper.setMode(this, it); themeMode = it; applyBars() },
-                    onLanguage = { LocaleHelper.setLanguage(this, it); if (Build.VERSION.SDK_INT < 33) recreate() },
                 )
             }
         }
