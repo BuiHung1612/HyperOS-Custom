@@ -136,11 +136,13 @@ internal fun GuardDashboard(
         modifier = Modifier.semantics { testTagsAsResourceId = true },
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 22.dp, vertical = 16.dp),
+            if (advanced) Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 5.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                if (advanced) IconButton(onClick = { advanced = false }, modifier = Modifier.testTag("back")) {
+                IconButton(onClick = { advanced = false }, modifier = Modifier.testTag("back")) {
                     Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.ui_back))
                 }
+            } else Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 22.dp, vertical = 16.dp),
+                verticalAlignment = Alignment.CenterVertically) {
                 val resources = LocalContext.current.resources
                 val monogram = remember(resources) {
                     android.graphics.BitmapFactory.decodeResource(resources, R.drawable.app_icon).asImageBitmap()
