@@ -114,6 +114,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         handleSettingsIntent(intent)
+        LastStop.unseenAbnormal(this)?.let { message = getString(R.string.ui_last_stop_notice, it) }
         if (System.currentTimeMillis() - SettingsGuard.prefs(this).getLong("last_update_check", 0L) > 24 * 3600_000L) checkUpdate(manual = false)
         SettingsGuard.prefs(this).registerOnSharedPreferenceChangeListener(prefsListener)
         Shizuku.addBinderReceivedListener(shizukuReceived); Shizuku.addBinderDeadListener(shizukuDead)
@@ -184,6 +185,7 @@ class MainActivity : ComponentActivity() {
                 lastRepair = prefs.getLong(SettingsGuard.LAST_REPAIR, 0),
                 lastError = prefs.getString(SettingsGuard.LAST_ERROR, null),
                 shizuku = ShizukuHelper.state(this@MainActivity), shizukuAuto = ShizukuHelper.isEnabled(this@MainActivity),
+                lastStop = LastStop.describe(this@MainActivity),
             )
         }
     }

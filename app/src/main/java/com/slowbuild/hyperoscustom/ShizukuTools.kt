@@ -26,6 +26,19 @@ internal object ShizukuTools {
         return if (cmd.isEmpty() || ShizukuHelper.shell(context, cmd) == null) 0 else targets(context).size
     }
 
+    /** Re-applies [grant] at most every 6 hours while the automation switch is on. Called from the periodic repair. */
+    fun autoGrant(context: Context) {
+        val prefs = SettingsGuard.prefs(context)
+        if (!ShizukuHelper.isEnabled(context) || System.currentTimeMillis() - prefs.getLong("last_auto_grant", 0) < 6 * 3600_000L) return
+        if (grant(context) > 0) prefs.edit().putLong("last_auto_grant", System.currentTimeMillis()).apply()
+    }
+
+    /** Pure: one advice line per known HyperOS cleaner found in [report]. */
+    fun hints(report: String): List<String> = buildList {
+        if ("LockScreenClean" in report) add("Hint: HyperOS cleans apps after the screen locks. Set the lock-screen clean-up to Never (Security or Battery settings).")
+        if ("securitycenter" in report) add("Hint: Security Center stopped an app. Exclude it from cleaning and keep Autostart on.")
+    }
+
     private val EXIT = Regex("timestamp=(\\S+ \\S+).*?reason=\\d+ \\(([^)]*)\\).*?description=(.*?) state=", RegexOption.DOT_MATCHES_ALL)
 
     /** Pure: the newest [max] exits from `dumpsys activity exit-info`, newest first, one line each. */
@@ -45,7 +58,7 @@ internal object ShizukuTools {
         val bucket = bucketName(ShizukuHelper.shell(context, "am get-standby-bucket $pkg"))
         val exits = ShizukuHelper.shell(context, "dumpsys activity exit-info $pkg")?.let { parseExits(it) }.orEmpty()
         "$pkg\nStandby: $bucket\n" + exits.ifEmpty { listOf("No recorded exits") }.joinToString("\n")
-    }
+    }.let { text -> (listOf(text) + hints(text)).joinToString("\n\n") }
 
     /** Heartbeat broadcasts sent as shell, which a normal app cannot send. */
     fun wakeFcm(context: Context): Boolean {

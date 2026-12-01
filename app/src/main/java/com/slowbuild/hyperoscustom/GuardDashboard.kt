@@ -306,6 +306,7 @@ internal fun GuardDashboard(
                             DetailRow(stringResource(R.string.ui_last_check), formatTime(state.lastCheck))
                             DetailRow(stringResource(R.string.ui_last_success), formatTime(state.lastSuccess))
                             DetailRow(stringResource(R.string.ui_last_repair), formatTime(state.lastRepair))
+                            DetailRow(stringResource(R.string.ui_last_stop), state.lastStop ?: stringResource(R.string.ui_last_stop_none))
                             DetailRow(stringResource(R.string.ui_last_error), state.lastError ?: stringResource(R.string.no_error))
                             if (state.lastErrorTime > 0) DetailRow(stringResource(R.string.ui_error_time), formatTime(state.lastErrorTime))
                             state.readError?.let { Text(it, color = MaterialTheme.colorScheme.error) }

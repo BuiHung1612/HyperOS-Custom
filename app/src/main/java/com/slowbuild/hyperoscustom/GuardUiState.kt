@@ -25,6 +25,7 @@ internal data class GuardUiState(
     val lastSuccess: Long = 0,
     val lastRepair: Long = 0,
     val lastError: String? = null,
+    val lastStop: String? = null,
 ) {
     val monitoringVerified get() = enabled && running && canWrite && requiredPresent && selfWhitelisted &&
         providerInstalled && selfAutostart == AutostartStatusReader.Status.ENABLED &&

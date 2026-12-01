@@ -84,7 +84,10 @@ internal object SettingsGuard {
             WhitelistGuard.State.INVALID_PACKAGE -> R.string.invalid_package
             WhitelistGuard.State.VERIFY_FAILED -> R.string.whitelist_verify_failed
         }
-        if (outcome.success) ShizukuHelper.fixAutostart(context, getConfiguredRequiredItems(context) + context.packageName)
+        if (outcome.success) {
+            ShizukuHelper.fixAutostart(context, getConfiguredRequiredItems(context) + context.packageName)
+            ShizukuTools.autoGrant(context)
+        }
         val result = Result(outcome.success, outcome.changed, outcome.value, context.getString(message))
         val now = System.currentTimeMillis()
         prefs(context).edit().apply {

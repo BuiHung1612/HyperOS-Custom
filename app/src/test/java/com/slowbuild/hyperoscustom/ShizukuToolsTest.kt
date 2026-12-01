@@ -24,4 +24,8 @@ class ShizukuToolsTest {
         val out = ShizukuTools.parseExits(block("2026-09-22 17:48:05.000") + block("2026-12-01 08:24:25.000") + block("2026-11-30 10:00:00.000"), 2)
         assertEquals(listOf("2026-12-01 08:24:25", "2026-11-30 10:00:00"), out.map { it.substring(0, 19) })
     }
+    @Test fun hintsMatchKnownCleaners() {
+        assertEquals(2, ShizukuTools.hints("user requested (LockScreenClean) stop from process:com.miui.securitycenter.remote").size)
+        assertTrue(ShizukuTools.hints("exit_self").isEmpty())
+    }
 }
