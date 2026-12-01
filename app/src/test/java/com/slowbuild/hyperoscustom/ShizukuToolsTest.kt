@@ -19,4 +19,9 @@ class ShizukuToolsTest {
         assertEquals(listOf("2026-12-01 09:07:31  package updated (stop a.b due to installPackageLI)"), ShizukuTools.parseExits(dump))
         assertEquals("restricted", ShizukuTools.bucketName("45\n")); assertEquals("unknown", ShizukuTools.bucketName(null))
     }
+    @Test fun newestExitComesFirst() {
+        fun block(ts: String) = "ApplicationExitInfo #0:\n timestamp=$ts pid=1\n process=a reason=10 (USER REQUESTED) subreason=0\n description=x state=empty\n"
+        val out = ShizukuTools.parseExits(block("2026-09-22 17:48:05.000") + block("2026-12-01 08:24:25.000") + block("2026-11-30 10:00:00.000"), 2)
+        assertEquals(listOf("2026-12-01 08:24:25", "2026-11-30 10:00:00"), out.map { it.substring(0, 19) })
+    }
 }

@@ -28,12 +28,12 @@ internal object ShizukuTools {
 
     private val EXIT = Regex("timestamp=(\\S+ \\S+).*?reason=\\d+ \\(([^)]*)\\).*?description=(.*?) state=", RegexOption.DOT_MATCHES_ALL)
 
-    /** Pure: the latest [max] exits from `dumpsys activity exit-info`, one line each. */
+    /** Pure: the newest [max] exits from `dumpsys activity exit-info`, newest first, one line each. */
     fun parseExits(dump: String, max: Int = 3): List<String> =
-        dump.split("ApplicationExitInfo #").drop(1).take(max).mapNotNull { block ->
+        dump.split("ApplicationExitInfo #").drop(1).mapNotNull { block ->
             EXIT.find(block)?.let { m -> "${m.groupValues[1].substringBefore('.')}  ${m.groupValues[2].lowercase()}" +
                 m.groupValues[3].trim().takeIf { it.isNotEmpty() && it != "null" }?.let { " ($it)" }.orEmpty() }
-        }
+        }.sortedDescending().take(max) // timestamps are yyyy-MM-dd HH:mm:ss, so text order is time order
 
     fun bucketName(raw: String?): String {
         val n = raw?.trim()?.toIntOrNull() ?: return "unknown"
