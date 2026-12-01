@@ -33,6 +33,7 @@ class MainActivity : ComponentActivity() {
     private var update by mutableStateOf<UpdateChecker.Release?>(null)
     private var checkingUpdate by mutableStateOf(false)
     private var updateProgress by mutableStateOf<Int?>(null)
+    private var report by mutableStateOf<String?>(null)
     private val refreshMutex = Mutex()
     private val refreshRequests = Channel<Unit>(Channel.CONFLATED)
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> refreshRequests.trySend(Unit) }
@@ -91,8 +92,12 @@ class MainActivity : ComponentActivity() {
                     onSelfSettings = { HyperOsSettings.openAppPermissionEditor(this, packageName) },
                     onSelfBattery = { HyperOsSettings.openBatterySettings(this, packageName, getString(R.string.app_name)) },
                     onNotificationSettings = ::openNotificationSettings,
-                    onReconnect = { runAction { getString(if (FcmReconnect.kick(this@MainActivity))
+                    onReconnect = { runAction { getString(if (FcmReconnect.kick(this@MainActivity) or ShizukuTools.wakeFcm(this@MainActivity))
                         R.string.wake_sent else R.string.reconnect_unverified) } },
+                    onShizukuGrant = { runAction { getString(R.string.ui_tool_grant_done, ShizukuTools.grant(this@MainActivity)) } },
+                    onShizukuReport = { lifecycleScope.launch { report = withContext(Dispatchers.IO) { ShizukuTools.report(this@MainActivity) } } },
+                    report = report,
+                    onCloseReport = { report = null },
                     onDiagnostics = ::openDiagnostics,
                     onScan = ::scan,
                     allApps = allApps,

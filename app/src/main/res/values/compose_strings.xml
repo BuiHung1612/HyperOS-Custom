@@ -35,6 +35,11 @@
     </plurals>
     <string name="ui_tile_apps_summary">Kept alive with push</string>
     <string name="ui_tile_shizuku_summary">Re-enable Autostart automatically</string>
+    <string name="ui_tool_grant">Allow background access</string>
+    <string name="ui_tool_grant_sum">Shizuku: background run, battery whitelist and active standby for protected apps</string>
+    <string name="ui_tool_grant_done">Applied to %1$d apps</string>
+    <string name="ui_tool_report">Why was it stopped?</string>
+    <string name="ui_tool_report_sum">Shizuku: last exits and standby bucket per app</string>
     <string name="ui_tile_on">On</string>
     <string name="ui_tile_off">Off</string>
     <string name="ui_tile_setup">Needs setup</string>

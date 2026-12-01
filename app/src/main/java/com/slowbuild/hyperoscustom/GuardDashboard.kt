@@ -116,6 +116,10 @@ internal fun GuardDashboard(
     onInstallUpdate: () -> Unit = {},
     onAppSettings: (String) -> Unit = {},
     onAppearance: (String) -> Unit = {},
+    onShizukuGrant: () -> Unit = {},
+    onShizukuReport: () -> Unit = {},
+    report: String? = null,
+    onCloseReport: () -> Unit = {},
 ) {
     var advanced by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = advanced) { advanced = false }
@@ -266,6 +270,13 @@ internal fun GuardDashboard(
                             }, { if (update != null) dialog = "update" else if (!checkingUpdate) { manualCheck = true; onCheckUpdate() } }, "check_update")
                         }
                     }
+                    if (state.shizuku == ShizukuHelper.State.READY) item {
+                        SectionCard {
+                            ActionRow(stringResource(R.string.ui_tool_grant), stringResource(R.string.ui_tool_grant_sum), onShizukuGrant, "shizuku_grant")
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            ActionRow(stringResource(R.string.ui_tool_report), stringResource(R.string.ui_tool_report_sum), onShizukuReport, "shizuku_report")
+                        }
+                    }
                     item {
                         SectionCard {
                             ToggleRow(stringResource(R.string.automatic_protection), stringResource(R.string.ui_automatic_summary),
@@ -365,6 +376,9 @@ internal fun GuardDashboard(
             }
         }
     }
+    if (report != null) AlertDialog(onDismissRequest = onCloseReport, title = { Text(stringResource(R.string.ui_tool_report)) },
+        text = { SelectionContainer { Text(report, Modifier.verticalScroll(rememberScrollState()), style = MaterialTheme.typography.bodySmall) } },
+        confirmButton = { TextButton(onClick = onCloseReport) { Text(stringResource(android.R.string.ok)) } })
     when (dialog) {
         "provider", "apps" -> {
             val current = state.providers.map { it.packageName }

@@ -1,6 +1,6 @@
 # HyperOS Custom
 
-A HyperOS utility by **HUNGBUI / Slowbuild**. Written in **Kotlin** with **Jetpack Compose / Material 3**. Package: `com.slowbuild.hyperoscustom`; version `1.0.2`. The interface is English only.
+A HyperOS utility by **HUNGBUI / Slowbuild**. Written in **Kotlin** with **Jetpack Compose / Material 3**. Package: `com.slowbuild.hyperoscustom`; version `1.0.3`. The interface is English only.
 
 <img src="docs/app-icon.png" width="128" alt="HyperOS Custom icon" />
 
@@ -34,7 +34,8 @@ The app keeps `targetSdk 22` for the platform's private Settings.System write pa
 With Shizuku the app turns Autostart (AppOps `10008` and `10053`) back on for itself, the push services and Protected apps. Everything else works the same without it.
 
 - The **Autostart automation** card shows the state: **Needs setup** (not installed, not running or permission not granted), **Off** or **On**. When Shizuku is ready, tap the card to switch it on or off.
-- When it is on, after every successful check or repair the app runs `appops set <package> 10008|10053 allow` through Shizuku (shell privileges). Package names are validated before the command is built; the app runs no other command.
+- When it is on, after every successful check or repair the app runs `appops set <package> 10008|10053 allow` through Shizuku (shell privileges). Package names are validated before any command is built.
+- When Shizuku is ready, **Advanced options** also shows two optional tools: **Allow background access** (`appops` RUN_IN_BACKGROUND / RUN_ANY_IN_BACKGROUND, `dumpsys deviceidle whitelist +pkg`, `am set-standby-bucket pkg active`, and WRITE_SETTINGS for this app) and **Why was it stopped?** (`dumpsys activity exit-info` and `am get-standby-bucket` for each protected app). **Wake FCM** also sends the GMS heartbeat broadcasts as the shell user. Nothing else runs through Shizuku.
 - Shizuku without root is lost when the phone restarts; start it again with Wireless debugging (Android 11+) or ADB. Shizuku has a start-on-boot option but it needs Wi-Fi at that moment; add Shizuku to **Protected apps** so HyperOS is less likely to stop it.
 - The command path is covered by unit tests and was checked with `appops` over ADB on a Redmi K70 Pro (HyperOS 3). Lasting automatic recovery after HyperOS turns Autostart off, and other ROMs, are not verified.
 

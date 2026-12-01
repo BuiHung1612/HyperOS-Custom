@@ -39,6 +39,17 @@ internal object ShizukuHelper {
             String::class.java).apply { isAccessible = true }
     }
 
+    fun isPackage(name: String) = validPackage.matches(name)
+
+    /** Runs [cmd] as the shell user and returns stdout+stderr, or null when Shizuku is not READY. Blocking. */
+    fun shell(context: Context, cmd: String): String? {
+        if (state(context) != State.READY) return null
+        return try {
+            val p = newProcess.invoke(null, arrayOf("sh", "-c", "$cmd 2>&1"), null, null) as Process
+            p.inputStream.bufferedReader().readText().also { p.waitFor() }
+        } catch (_: Exception) { null }
+    }
+
     /** Returns how many packages were not ENABLED and got a fix attempt. Never throws. */
     fun fixAutostart(context: Context, packages: Collection<String>): Int {
         if (!isEnabled(context) || state(context) != State.READY) return 0

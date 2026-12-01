@@ -1,0 +1,22 @@
+package com.slowbuild.hyperoscustom
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class ShizukuToolsTest {
+    @Test fun grantCommandRejectsNonPackages() {
+        assertNull(ShizukuTools.grantCommand("a; rm -rf /", false))
+        assertTrue(ShizukuTools.grantCommand("com.x.y", true)!!.contains("WRITE_SETTINGS"))
+        assertFalse(ShizukuTools.grantCommand("com.x.y", false)!!.contains("WRITE_SETTINGS"))
+    }
+    @Test fun parsesExitInfoAndBuckets() {
+        val dump = """
+        ApplicationExitInfo #0:
+          timestamp=2026-12-01 09:07:31.644 pid=1 realUid=1 packageUid=1 definingUid=1 user=0
+          process=a.b reason=16 (PACKAGE UPDATED) subreason=0 (UNKNOWN) status=0
+          importance=100 pss=0.00 rss=0.00 description=stop a.b due to installPackageLI state=empty trace=null
+        """.trimIndent()
+        assertEquals(listOf("2026-12-01 09:07:31  package updated (stop a.b due to installPackageLI)"), ShizukuTools.parseExits(dump))
+        assertEquals("restricted", ShizukuTools.bucketName("45\n")); assertEquals("unknown", ShizukuTools.bucketName(null))
+    }
+}
