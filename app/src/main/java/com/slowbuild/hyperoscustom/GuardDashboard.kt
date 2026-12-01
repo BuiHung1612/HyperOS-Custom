@@ -120,6 +120,10 @@ internal fun GuardDashboard(
     var advanced by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = advanced) { advanced = false }
     var dialog by rememberSaveable { mutableStateOf<String?>(null) }
+    var manualCheck by remember { mutableStateOf(false) }
+    LaunchedEffect(checkingUpdate) {
+        if (!checkingUpdate && manualCheck) { manualCheck = false; if (update != null) dialog = "update" }
+    }
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(message) {
         if (message != null) { snackbar.showSnackbar(message, withDismissAction = true); onDismissMessage() }
@@ -229,19 +233,23 @@ internal fun GuardDashboard(
                                     { if (!busy) dialog = "provider" }, "select_provider", Modifier.weight(1f).fillMaxHeight()) {
                                     StatusPill(stringResource(if (pushOk) R.string.autostart_enabled else R.string.status_attention), pushOk)
                                 }
-                                GridTile(Icons.Outlined.Lock, stringResource(R.string.ui_protected_apps),
-                                    if (extra.isEmpty()) stringResource(R.string.ui_tile_none) else LocalContext.current.resources.getQuantityString(R.plurals.ui_tile_apps, extra.size, extra.size),
-                                    { if (!busy) { if (apps == null) onScan(); dialog = "apps" } }, "select_apps", Modifier.weight(1f).fillMaxHeight())
+                                GridTile(Icons.Outlined.Lock, stringResource(R.string.ui_protected_apps), stringResource(R.string.ui_tile_apps_summary),
+                                    { if (!busy) { if (apps == null) onScan(); dialog = "apps" } }, "select_apps", Modifier.weight(1f).fillMaxHeight()) {
+                                    StatusPill(if (extra.isEmpty()) stringResource(R.string.ui_tile_none)
+                                        else LocalContext.current.resources.getQuantityString(R.plurals.ui_tile_apps, extra.size, extra.size), extra.isNotEmpty())
+                                }
                             }
                             Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 val ready = state.shizuku == ShizukuHelper.State.READY
-                                GridTile(Icons.Outlined.Build, stringResource(R.string.ui_shizuku_title),
-                                    stringResource(when {
+                                GridTile(Icons.Outlined.Build, stringResource(R.string.ui_shizuku_title), stringResource(R.string.ui_tile_shizuku_summary),
+                                    { if (ready) onShizukuToggle(!state.shizukuAuto) else onShizuku() },
+                                    "shizuku_action", Modifier.weight(1f).fillMaxHeight()) {
+                                    StatusPill(stringResource(when {
                                         ready && state.shizukuAuto -> R.string.ui_tile_on
                                         ready -> R.string.ui_tile_off
                                         else -> R.string.ui_tile_setup
-                                    }), { if (ready) onShizukuToggle(!state.shizukuAuto) else onShizuku() },
-                                    "shizuku_action", Modifier.weight(1f).fillMaxHeight())
+                                    }), ready && state.shizukuAuto)
+                                }
                                 GridTile(Icons.Outlined.Settings, stringResource(R.string.ui_advanced_options),
                                     stringResource(R.string.ui_advanced_options_summary), { advanced = true }, "advanced_options", Modifier.weight(1f).fillMaxHeight())
                             }
@@ -251,8 +259,11 @@ internal fun GuardDashboard(
                     item { PageTitle(stringResource(R.string.ui_advanced_options), stringResource(R.string.ui_manual_summary)) }
                     item {
                         SectionCard {
-                            ActionRow(stringResource(R.string.ui_check_update), stringResource(if (checkingUpdate) R.string.ui_update_checking
-                                else R.string.ui_update_version, BuildConfig.VERSION_NAME), { if (!checkingUpdate) onCheckUpdate() }, "check_update")
+                            ActionRow(stringResource(R.string.ui_check_update), when {
+                                checkingUpdate -> stringResource(R.string.ui_update_checking)
+                                update != null -> stringResource(R.string.ui_update_available, update.version)
+                                else -> stringResource(R.string.ui_update_version, BuildConfig.VERSION_NAME)
+                            }, { if (update != null) dialog = "update" else if (!checkingUpdate) { manualCheck = true; onCheckUpdate() } }, "check_update")
                         }
                     }
                     item {
@@ -424,10 +435,10 @@ internal fun GuardDashboard(
     }
 }
 @Composable private fun StatusPill(text: String, active: Boolean) {
-    Surface(color = if (active) MaterialTheme.colorScheme.primary.copy(alpha = .14f)
+    Surface(color = if (active) MaterialTheme.colorScheme.primary
         else MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(50)) {
         Text(text, Modifier.padding(horizontal = 10.dp, vertical = 5.dp), style = MaterialTheme.typography.labelMedium,
-            color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+            color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 @Composable private fun ToggleRow(title: String, subtitle: String, checked: Boolean, busy: Boolean,

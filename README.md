@@ -1,6 +1,6 @@
 # HyperOS Custom
 
-A HyperOS utility by **HUNGBUI / Slowbuild**. Written in **Kotlin** with **Jetpack Compose / Material 3**. Package: `com.slowbuild.hyperoscustom`; version `1.0.1`. The interface is English only.
+A HyperOS utility by **HUNGBUI / Slowbuild**. Written in **Kotlin** with **Jetpack Compose / Material 3**. Package: `com.slowbuild.hyperoscustom`; version `1.0.2`. The interface is English only.
 
 <img src="docs/app-icon.png" width="128" alt="HyperOS Custom icon" />
 
