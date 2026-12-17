@@ -89,8 +89,10 @@ class GuardService : Service() {
         if (screenPollJob?.isActive == true) return
         screenPollJob = scope.launch {
             runFallbackLoop(SCREEN_ON_POLL_MS) {
+                if ((getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked) return@runFallbackLoop
                 val off = withContext(Dispatchers.IO) { offPackages() }
-                if (off != lastOff) checkProtection()
+                // own job (requestCheck), so turning the screen off cannot cancel a half-done check; lastOff set first so a slow check is not requested twice
+                if (off != lastOff) { lastOff = off; requestCheck(0) }
             }
         }
     }
