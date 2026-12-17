@@ -25,6 +25,14 @@ internal data class GuardUiState(
     val lastError: String? = null,
     val lastStop: String? = null,
 ) {
+    /** Apps (package to display name) whose Autostart is known to be off; Unknown is never treated as off. */
+    fun autostartOff(selfName: String): List<Pair<String, String>> {
+        fun off(s: AutostartStatusReader.Status) = s == AutostartStatusReader.Status.DISABLED || s == AutostartStatusReader.Status.PARTIAL
+        return buildList {
+            if (off(selfAutostart)) add(BuildConfig.APPLICATION_ID to selfName)
+            providers.filter { it.installed && off(it.autostart) }.forEach { add(it.packageName to it.name) }
+        }
+    }
     val monitoringVerified get() = enabled && running && canWrite && requiredPresent && selfWhitelisted &&
         providerInstalled && selfAutostart == AutostartStatusReader.Status.ENABLED &&
         targetAutostart == AutostartStatusReader.Status.ENABLED && readError == null && observerError == null &&

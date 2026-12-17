@@ -40,6 +40,8 @@
     <string name="whitelist_verify_failed">Whitelist read-back did not confirm the update. No repair confirmed.</string>
     <string name="invalid_package">Invalid package name. No value was written.</string>
     <string name="autostart_warning">Autostart disabled or partially enabled: %1$s. Open its settings and check Autostart.</string>
+    <string name="alert_channel_name">Autostart alerts</string>
+    <string name="autostart_alert_text">Autostart turned off for %1$s. Tap to open its settings and switch it back on.</string>
     <string name="autostart_unverified">Autostart has not been verified. Check the guard and the push service (MicroG RE) in HyperOS settings.</string>
     <string name="check_pending">Service running · check pending</string>
     <string name="reconnect_unverified">Reconnect is unverified for this provider; no broadcast sent.</string>

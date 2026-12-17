@@ -204,6 +204,12 @@ internal fun GuardDashboard(
                                     }
                                 }
                             }
+                            state.autostartOff(stringResource(R.string.app_name)).forEach { (pkg, name) ->
+                                OutlinedButton(onClick = { if (pkg == BuildConfig.APPLICATION_ID) onSelfSettings() else onTargetSettings(pkg) },
+                                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp).testTag("open_autostart_$pkg")) {
+                                    Text(stringResource(R.string.ui_open_autostart, name), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
                             Button(onClick = onQuickProtect, enabled = !busy,
                                 modifier = Modifier.fillMaxWidth().padding(top = 18.dp).heightIn(min = 52.dp).testTag("quick_protect")) {
                                 Icon(Icons.Outlined.Refresh, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))

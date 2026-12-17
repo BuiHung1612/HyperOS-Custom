@@ -15,6 +15,7 @@ The home screen shows a status card with **Enable protection / Check & repair**,
 - After a write it reads the value back and only reports success when the packages to protect and the original packages are still there.
 - Configuration, service state and Autostart of the guard and the providers are told apart. The last check, last successful check, last successful repair and last error (with the time it happened) are saved; the error history is not cleared when a later run recovers.
 - "Monitoring verified" requires the service to be running, write permission, the whitelist, a successful check and Autostart of both apps reading as Enabled. It does **not** prove that notifications arrive end to end.
+- **Autostart alert**: while protection is on, the guard posts a high-priority notification (its own channel) when Autostart for the guard or a protected push service turns off. It fires once per change to the worse state, not on every check, and tapping it opens App info of that package. The home card also shows an **Open Autostart switch** button for every app whose Autostart reads as off (Unknown is never treated as off).
 - The Autostart button opens **App info of the exact package**. On a K70 Pro / HyperOS 3 that page has the Autostart switch; the Permissions page does not.
 
 ## Resources and limits

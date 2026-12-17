@@ -2,6 +2,7 @@ package com.slowbuild.hyperoscustom
 
 import org.junit.Assert.*
 import org.junit.Test
+import com.slowbuild.hyperoscustom.AutostartStatusReader.Status as S
 
 class GuardHealthTest {
     private val healthy = GuardUiState(enabled = true, running = true, canWrite = true, requiredPresent = true,
@@ -36,5 +37,22 @@ class GuardHealthTest {
         assertEquals(AutostartStatusReader.Status.PARTIAL, AutostartStatusReader.combine(1, 0))
         for (modes in listOf(null to 0, 0 to null, 0 to 3, 2 to 0, null to null))
             assertEquals(AutostartStatusReader.Status.UNKNOWN, AutostartStatusReader.combine(modes.first, modes.second))
+    }
+}
+
+class AutostartAlertTest {
+    @Test fun alertsOnlyOnNewTransitionsToBad() {
+        assertEquals(setOf("a"), AutostartAlert.newlyBad(emptySet(), setOf("a")))
+        assertEquals(emptySet<String>(), AutostartAlert.newlyBad(setOf("a"), setOf("a")))
+        assertEquals(setOf("b"), AutostartAlert.newlyBad(setOf("a"), setOf("a", "b")))
+        assertEquals(emptySet<String>(), AutostartAlert.newlyBad(setOf("a", "b"), setOf("b")))
+        assertEquals(setOf("a"), AutostartAlert.newlyBad(emptySet(), setOf("a")))
+    }
+    @Test fun offListIgnoresUnknownAndUninstalled() {
+        val state = GuardUiState(selfAutostart = S.DISABLED, providers = listOf(
+            Provider("p.off", "Off", true, S.PARTIAL, true), Provider("p.unknown", "U", true, S.UNKNOWN, true),
+            Provider("p.gone", "Gone", false, S.DISABLED, false), Provider("p.ok", "Ok", true, S.ENABLED, true)))
+        assertEquals(listOf(BuildConfig.APPLICATION_ID to "Me", "p.off" to "Off"), state.autostartOff("Me"))
+        assertTrue(GuardUiState(selfAutostart = S.UNKNOWN).autostartOff("Me").isEmpty())
     }
 }

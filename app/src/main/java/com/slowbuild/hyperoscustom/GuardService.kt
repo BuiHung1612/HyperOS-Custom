@@ -82,6 +82,7 @@ class GuardService : Service() {
         val (repair, targets, selfStatus) = result
         fun off(status: AutostartStatusReader.Status) = status == AutostartStatusReader.Status.DISABLED ||
             status == AutostartStatusReader.Status.PARTIAL
+        AutostartAlert.update(this, (targets + (packageName to selfStatus)).filterValues(::off).keys)
         warningPackage = when { off(selfStatus) -> packageName; else -> targets.entries.firstOrNull { off(it.value) }?.key }
         notificationText = when {
             !repair.success -> repair.message
