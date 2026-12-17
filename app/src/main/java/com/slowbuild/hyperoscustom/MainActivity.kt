@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.*
 import androidx.lifecycle.Lifecycle
@@ -35,6 +36,13 @@ class MainActivity : ComponentActivity() {
     private val refreshMutex = Mutex()
     private val refreshRequests = Channel<Unit>(Channel.CONFLATED)
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> refreshRequests.trySend(Unit) }
+
+    private val exportLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) runAction { exportProtected(uri) }
+    }
+    private val importLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) runAction(after = { if (SettingsGuard.isProtectionEnabled(this)) startProtectionService() }) { importProtected(uri) }
+    }
 
     /** Theme changes recompose in place; recreating the Activity made the whole UI flash. */
     private fun applyBars() {
@@ -87,6 +95,10 @@ class MainActivity : ComponentActivity() {
                     updateProgress = updateProgress,
                     onInstallUpdate = ::installUpdate,
                     onAppSettings = { HyperOsSettings.openAppPermissionEditor(this, it) },
+                    onExportProtected = { exportLauncher.launch("protected-apps.json") },
+                    onImportProtected = { importLauncher.launch(arrayOf("*/*")) },
+                    onAddProtected = { saveConfig(guard.key, guard.required + "," + it) },
+                    onExportReport = ::shareReport,
                     onAppearance = { ThemeHelper.setMode(this, it); themeMode = it; applyBars() },
                 )
             }
@@ -159,6 +171,7 @@ class MainActivity : ComponentActivity() {
                 lastRepair = prefs.getLong(SettingsGuard.LAST_REPAIR, 0),
                 lastError = prefs.getString(SettingsGuard.LAST_ERROR, null),
                 lastStop = LastStop.describe(this@MainActivity),
+                stopHistory = LastStop.history(this@MainActivity),
             )
         }
     }
@@ -208,6 +221,35 @@ class MainActivity : ComponentActivity() {
             if (!GuardService.canShowPersistentNotification(this)) openNotificationSettings()
         }
         lifecycleScope.launch { refresh() }
+    }
+    private fun exportProtected(uri: Uri): String = try {
+        val apps = SettingsGuard.getConfiguredRequiredItems(this).filter { it !in SettingsGuard.KNOWN_PROVIDERS }
+        contentResolver.openOutputStream(uri)!!.use { it.write(ProtectedAppsJson.export(apps).toByteArray()) }
+        getString(R.string.ui_export_done, apps.size)
+    } catch (e: Exception) { getString(R.string.ui_action_failed, e.javaClass.simpleName) }
+    /** Merges the backup into the current list; never removes anything. */
+    private fun importProtected(uri: Uri): String = try {
+        val bytes = contentResolver.openInputStream(uri)!!.use { it.readNBytesCompat(ProtectedAppsJson.MAX_BYTES + 1) }
+        val apps = if (bytes.size > ProtectedAppsJson.MAX_BYTES) null else ProtectedAppsJson.parse(String(bytes))
+        if (apps == null) getString(R.string.ui_import_invalid) else {
+            val items = SettingsGuard.getConfiguredRequiredItems(this)
+            SettingsGuard.saveConfig(this, SettingsGuard.getConfiguredKey(this), (items + apps).joinToString(","))
+            getString(R.string.ui_import_done, (apps.toSet() - items).size)
+        }
+    } catch (e: Exception) { getString(R.string.ui_action_failed, e.javaClass.simpleName) }
+    private fun java.io.InputStream.readNBytesCompat(max: Int): ByteArray {
+        val out = java.io.ByteArrayOutputStream(); val buf = ByteArray(8192)
+        while (out.size() < max) { val n = read(buf, 0, minOf(buf.size, max - out.size())); if (n < 0) break; out.write(buf, 0, n) }
+        return out.toByteArray()
+    }
+    private fun shareReport() {
+        val device = DiagnosticReport.Device(BuildConfig.VERSION_NAME, Build.VERSION.RELEASE, Build.VERSION.SDK_INT,
+            Build.MODEL, "${Build.DISPLAY} / ${Build.VERSION.INCREMENTAL}")
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+            .putExtra(Intent.EXTRA_SUBJECT, getString(R.string.app_name)).putExtra(Intent.EXTRA_TEXT,
+                DiagnosticReport.build(guard, device, getString(R.string.app_name)))
+        try { startActivity(Intent.createChooser(send, getString(R.string.ui_export_report))) }
+        catch (e: RuntimeException) { message = getString(R.string.ui_action_failed, e.javaClass.simpleName) }
     }
     private fun saveConfig(key: String, required: String) {
         runAction(after = { if (SettingsGuard.isProtectionEnabled(this)) startProtectionService() }) {

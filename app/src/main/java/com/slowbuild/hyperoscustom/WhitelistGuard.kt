@@ -38,6 +38,7 @@ internal object WhitelistGuard {
         } catch (_: RuntimeException) { Outcome(State.READ_FAILED, null) }
     }
 
+    fun isValidPackage(value: String) = packagePattern.matches(value)
     fun hasValidFormat(value: String?) = parse(value).all(packagePattern::matches)
     fun contains(value: String?, packageName: String) = packageName.trim() in parse(value)
     private fun parse(value: String?) = value.orEmpty().split(',').map(String::trim)

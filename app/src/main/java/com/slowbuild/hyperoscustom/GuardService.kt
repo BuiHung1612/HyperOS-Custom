@@ -63,7 +63,7 @@ class GuardService : Service() {
         registerObserver()
         requestCheck(0)
         if (fallbackJob == null) fallbackJob = scope.launch {
-            while (isActive) { delay(FALLBACK_INTERVAL_MS); registerObserver(); checkProtection() }
+            runFallbackLoop(FALLBACK_INTERVAL_MS) { registerObserver(); checkProtection() }
         }
         return START_STICKY
     }
@@ -149,4 +149,12 @@ class GuardService : Service() {
         super.onDestroy()
     }
     override fun onBind(intent: Intent?): IBinder? = null
+}
+
+/** Runs [tick] every [intervalMs] until cancelled; a failing tick is skipped so one error cannot end the loop. */
+internal suspend fun runFallbackLoop(intervalMs: Long, tick: suspend () -> Unit) {
+    while (true) {
+        delay(intervalMs)
+        try { tick() } catch (e: CancellationException) { throw e } catch (_: Exception) { }
+    }
 }

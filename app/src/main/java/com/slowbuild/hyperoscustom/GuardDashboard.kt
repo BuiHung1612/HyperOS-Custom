@@ -48,7 +48,7 @@ import androidx.compose.ui.unit.sp
 import java.text.DateFormat
 import java.util.Date
 
-private val KNOWN_PROVIDERS = setOf(SettingsGuard.GMS, SettingsGuard.MICROG)
+private val KNOWN_PROVIDERS = SettingsGuard.KNOWN_PROVIDERS
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -113,6 +113,10 @@ internal fun GuardDashboard(
     updateProgress: Int? = null,
     onInstallUpdate: () -> Unit = {},
     onAppSettings: (String) -> Unit = {},
+    onExportProtected: () -> Unit = {},
+    onImportProtected: () -> Unit = {},
+    onAddProtected: (String) -> Unit = {},
+    onExportReport: () -> Unit = {},
     onAppearance: (String) -> Unit = {},
 ) {
     var advanced by rememberSaveable { mutableStateOf(false) }
@@ -292,6 +296,7 @@ internal fun GuardDashboard(
                             DetailRow(stringResource(R.string.ui_last_success), formatTime(state.lastSuccess))
                             DetailRow(stringResource(R.string.ui_last_repair), formatTime(state.lastRepair))
                             DetailRow(stringResource(R.string.ui_last_stop), state.lastStop ?: stringResource(R.string.ui_last_stop_none))
+                            if (state.stopHistory.size > 1) DetailRow(stringResource(R.string.ui_stop_history), state.stopHistory.joinToString("\n"))
                             DetailRow(stringResource(R.string.ui_last_error), state.lastError ?: stringResource(R.string.no_error))
                             if (state.lastErrorTime > 0) DetailRow(stringResource(R.string.ui_error_time), formatTime(state.lastErrorTime))
                             state.readError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -310,6 +315,12 @@ internal fun GuardDashboard(
                             ActionRow(stringResource(R.string.wake_fcm), stringResource(R.string.ui_best_effort), onReconnect, "reconnect")
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             ActionRow(stringResource(R.string.open_fcm_diag), null, onDiagnostics, "open_diagnostics")
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            ActionRow(stringResource(R.string.ui_export_report), stringResource(R.string.ui_export_report_summary), onExportReport, "export_report")
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            ActionRow(stringResource(R.string.ui_export_protected), stringResource(R.string.ui_backup_summary), onExportProtected, "export_protected")
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            ActionRow(stringResource(R.string.ui_import_protected), null, onImportProtected, "import_protected")
                         }
                     }
                     item {
@@ -328,6 +339,16 @@ internal fun GuardDashboard(
                                 bad.take(5).forEach { app ->
                                     HorizontalDivider(Modifier.padding(top = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
                                     ActionRow(app.label, statusText(app.status), { onAppSettings(app.packageName) })
+                                }
+                                val protectedNow = state.providers.map { it.packageName }.toSet()
+                                val suggested = apps.filter { it.packageName !in protectedNow }
+                                if (suggested.isNotEmpty()) {
+                                    Text(stringResource(R.string.ui_suggested_title), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.labelLarge)
+                                    suggested.take(5).forEach { app ->
+                                        ActionRow(app.label, app.packageName, { onAddProtected(app.packageName) }, "suggest_${app.packageName}",
+                                            trailing = { Text(stringResource(R.string.ui_add), Modifier.padding(end = 4.dp),
+                                                style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) })
+                                    }
                                 }
                                 if (apps.size > bad.size.coerceAtMost(5)) {
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)

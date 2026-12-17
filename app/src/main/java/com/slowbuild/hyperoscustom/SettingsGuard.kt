@@ -12,6 +12,7 @@ internal object SettingsGuard {
     const val PREF_PERSISTENT_NOTIFICATION = "persistent_notification"
     const val GMS = "com.google.android.gms"
     const val MICROG = "app.revanced.android.gms"
+    val KNOWN_PROVIDERS = setOf(GMS, MICROG)
     const val LAST_CHECK = "last_check"
     const val LAST_SUCCESS = "last_success"
     const val LAST_REPAIR = "last_repair"

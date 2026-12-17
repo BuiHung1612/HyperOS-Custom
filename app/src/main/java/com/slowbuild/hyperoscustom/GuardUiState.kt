@@ -24,6 +24,7 @@ internal data class GuardUiState(
     val lastRepair: Long = 0,
     val lastError: String? = null,
     val lastStop: String? = null,
+    val stopHistory: List<String> = emptyList(),
 ) {
     /** Apps (package to display name) whose Autostart is known to be off; Unknown is never treated as off. */
     fun autostartOff(selfName: String): List<Pair<String, String>> {

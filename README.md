@@ -18,6 +18,13 @@ The home screen shows a status card with **Enable protection / Check & repair**,
 - **Autostart alert**: while protection is on, the guard posts a high-priority notification (its own channel) when Autostart for the guard or a protected push service turns off. It fires once per change to the worse state, not on every check, and tapping it opens App info of that package. The home card also shows an **Open Autostart switch** button for every app whose Autostart reads as off (Unknown is never treated as off).
 - The Autostart button opens **App info of the exact package**. On a K70 Pro / HyperOS 3 that page has the Autostart switch; the Permissions page does not.
 
+## Shortcuts, backup and reports
+
+- **Quick Settings tile** ("FCM guard"): tap turns protection on (and runs Check & repair) or off. Without the Modify system settings permission it opens the app instead. Add it from the Quick Settings edit screen.
+- **Advanced options → Tools**: **Export / Import protected apps** (JSON through the system file picker; no storage permission; import only adds, never removes) and **Export report** (share sheet). The report holds the Android and ROM build, whether the key is readable, the whitelist format and entry count, and the state of each push service. It lists no installed apps or whitelist contents.
+- **Receive push but not protected**: after **Scan FCM apps**, apps that declare FCM receivers and are not protected yet are suggested with a one-tap **Add**.
+- **Stop history** (Checks & history): the last 10 times Android ended the guard process and why. Android 11+ only, because earlier versions do not record it.
+
 ## Resources and limits
 
 The service watches **one key** with a ContentObserver. The fallback check every 30 minutes uses a coroutine delay and **does not wake the device**. There are no wake locks and no periodic app scans. The network is only used for the update check (see below): at most once every 24 hours when the app opens, and when you tap the check button. The notification updates only when its content or state changes. App scanning runs only when you ask for it.
