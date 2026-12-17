@@ -2,7 +2,9 @@ package com.slowbuild.hyperoscustom
 
 import android.Manifest
 import android.app.*
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.IntentFilter
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.database.ContentObserver
@@ -20,6 +22,7 @@ class GuardService : Service() {
         private const val CHANNEL_ID = "hyperos_custom_guard"
         private const val NOTIFICATION_ID = 426
         private const val FALLBACK_INTERVAL_MS = 30L * 60 * 1000
+        private const val SCREEN_ON_POLL_MS = 5_000L
         internal data class RuntimeState(val running: Boolean = false, val foreground: Boolean = false,
             val observerError: String? = null)
         private val mutableRuntime = MutableStateFlow(RuntimeState())
@@ -50,6 +53,9 @@ class GuardService : Service() {
     private val checkMutex = Mutex()
     private var fallbackJob: Job? = null
     private var requestedCheck: Job? = null
+    private var screenPollJob: Job? = null
+    private var lastOff: Set<String>? = null
+    private var screenReceiver: BroadcastReceiver? = null
     private var observer: ContentObserver? = null
     private var observedKey: String? = null
     private var notificationText: String? = null
@@ -62,6 +68,7 @@ class GuardService : Service() {
         applyExecutionMode()
         registerObserver()
         requestCheck(0)
+        registerScreenWatch()
         if (fallbackJob == null) fallbackJob = scope.launch {
             runFallbackLoop(FALLBACK_INTERVAL_MS) { registerObserver(); checkProtection() }
         }
@@ -70,6 +77,35 @@ class GuardService : Service() {
     private fun requestCheck(delayMs: Long) {
         requestedCheck?.cancel()
         requestedCheck = scope.launch { delay(delayMs); checkProtection() }
+    }
+    private fun offPackages(): Set<String> {
+        fun off(status: AutostartStatusReader.Status) = status == AutostartStatusReader.Status.DISABLED ||
+            status == AutostartStatusReader.Status.PARTIAL
+        return (SettingsGuard.getConfiguredRequiredItems(this) + packageName)
+            .filter { off(AutostartStatusReader.check(this, it)) }.toSet()
+    }
+    /** Autostart has no change callback: while the screen is on (the user is in Settings), read it every few seconds and run a full check when it changes. ponytail: no polling while the screen is off. */
+    private fun startScreenPoll() {
+        if (screenPollJob?.isActive == true) return
+        screenPollJob = scope.launch {
+            runFallbackLoop(SCREEN_ON_POLL_MS) {
+                val off = withContext(Dispatchers.IO) { offPackages() }
+                if (off != lastOff) checkProtection()
+            }
+        }
+    }
+    private fun registerScreenWatch() {
+        if (screenReceiver == null) {
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(context: Context?, intent: Intent?) {
+                    if (intent?.action == Intent.ACTION_SCREEN_ON) { requestCheck(0); startScreenPoll() }
+                    else { screenPollJob?.cancel(); screenPollJob = null }
+                }
+            }
+            registerReceiver(receiver, IntentFilter().apply { addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF) })
+            screenReceiver = receiver
+        }
+        if ((getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive) startScreenPoll()
     }
     private suspend fun checkProtection() = checkMutex.withLock {
         val result = withContext(Dispatchers.IO) {
@@ -82,7 +118,9 @@ class GuardService : Service() {
         val (repair, targets, selfStatus) = result
         fun off(status: AutostartStatusReader.Status) = status == AutostartStatusReader.Status.DISABLED ||
             status == AutostartStatusReader.Status.PARTIAL
-        AutostartAlert.update(this, (targets + (packageName to selfStatus)).filterValues(::off).keys)
+        val offNow = (targets + (packageName to selfStatus)).filterValues(::off).keys
+        lastOff = offNow
+        AutostartAlert.update(this, offNow)
         warningPackage = when { off(selfStatus) -> packageName; else -> targets.entries.firstOrNull { off(it.value) }?.key }
         notificationText = when {
             !repair.success -> repair.message
@@ -145,6 +183,7 @@ class GuardService : Service() {
     override fun onDestroy() {
         mutableRuntime.value = RuntimeState()
         scope.cancel()
+        screenReceiver?.let { try { unregisterReceiver(it) } catch (_: RuntimeException) {} }
         observer?.let { try { contentResolver.unregisterContentObserver(it) } catch (_: RuntimeException) {} }
         super.onDestroy()
     }

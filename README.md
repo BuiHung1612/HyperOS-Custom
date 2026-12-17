@@ -31,7 +31,7 @@ The service watches **one key** with a ContentObserver. The fallback check every
 
 The UI updates on preference and lifecycle changes and service state; there is no polling loop every few seconds. When the UI is hidden the collection loop stops. Release builds use R8 and resource shrinking.
 
-Autostart changes have no public API to observe: they are noticed when you return to the app, on a manual check, on a whitelist event, or on the fallback schedule. The warning can be more than 30 minutes late while the phone sleeps. The persistent notification shows service errors and warnings; a background-only service has no such warning and is easier for the ROM to stop.
+Autostart changes have no public API to observe: while the screen is on the service reads the Autostart state every 5 seconds (no polling while the screen is off) and raises the alert within seconds of a change; otherwise they are noticed when you return to the app, on a manual check, on a whitelist event, or on the fallback schedule, so the warning can be more than 30 minutes late while the phone sleeps. The persistent notification shows service errors and warnings; a background-only service has no such warning and is easier for the ROM to stop.
 
 The app does not turn Autostart on: the Modify system settings permission is not enough to change that switch, so you switch it on yourself in App info. HyperOS can still stop the app or optimise its auto-start permission. The heartbeat reconnect is only sent to GMS/GSF when the GMS provider is selected; with ReVanced or any other package the app reports it as unverified and sends nothing to a Google replacement.
 
