@@ -10,6 +10,7 @@ class WhitelistGuardTest {
         var accepted = true
         var readFails = false
         var writeFails = false
+        var permissionCheckFails = false
         var verifyReadFails = false
         var readBack: String? = null
         var writes = 0
@@ -19,7 +20,10 @@ class WhitelistGuardTest {
             if (readFails || (reads > 1 && verifyReadFails)) throw SecurityException()
             return if (reads > 1 && readBack != null) readBack else value
         }
-        override fun canWrite() = allowed
+        override fun canWrite(): Boolean {
+            if (permissionCheckFails) throw SecurityException()
+            return allowed
+        }
         override fun write(value: String): Boolean {
             writes++
             if (writeFails) throw SecurityException()
@@ -81,5 +85,37 @@ class WhitelistGuardTest {
         assertTrue(WhitelistGuard.contains("one.two, $required ", required))
         assertFalse(WhitelistGuard.contains("x$required", required))
         assertFalse(WhitelistGuard.contains(null, required))
+    }
+    @Test fun emptyOrPartlyInvalidRequiredSetNeverWrites() {
+        for (items in listOf(emptySet(), setOf(required, "bad,package"))) {
+            val store = Store("one.two")
+            val outcome = WhitelistGuard.repair(store, items)
+            assertEquals(WhitelistGuard.State.INVALID_PACKAGE, outcome.state)
+            assertEquals("one.two", outcome.value)
+            assertEquals(0, store.writes)
+        }
+    }
+    @Test fun permissionCheckExceptionNeverWrites() {
+        expect(Store("one.two").apply { permissionCheckFails = true }, WhitelistGuard.State.WRITE_FAILED)
+    }
+    @Test fun concurrentAdditionsAndReorderingPassReadBackWithoutLosingOriginals() {
+        val store = Store("one.two,three.four").apply { readBack = "$required,new.entry,three.four,one.two" }
+        val outcome = WhitelistGuard.repair(store, setOf(required))
+        assertEquals(WhitelistGuard.State.REPAIRED, outcome.state)
+        assertEquals(store.readBack, outcome.value)
+        assertEquals(1, store.writes)
+    }
+    @Test fun alreadyPresentDoesNotRewriteDuplicatesOrFormatting() {
+        val original = " one.two, $required,one.two,, "
+        val store = Store(original)
+        val outcome = WhitelistGuard.repair(store, setOf(required))
+        assertEquals(WhitelistGuard.State.PRESENT, outcome.state)
+        assertEquals(original, outcome.value)
+        assertEquals(0, store.writes)
+    }
+    @Test fun configuredItemsTrimDeduplicateAndPreserveOrder() {
+        assertEquals(listOf(SettingsGuard.MICROG, SettingsGuard.GMS),
+            SettingsGuard.parseItems(" ${SettingsGuard.MICROG},,${SettingsGuard.GMS},${SettingsGuard.MICROG} ").toList())
+        for (value in listOf(null, "", " , , ")) assertTrue(SettingsGuard.parseItems(value).isEmpty())
     }
 }
