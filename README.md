@@ -68,6 +68,8 @@ To sign your own release, create a new key and keep it fixed. Environment variab
 
 If FCMGuard-HyperOS (a different app) is still installed, turn its service off so the two apps do not write the whitelist at the same time. Source: https://github.com/BuiHung1612/HyperOS-Custom.
 
+Manual device checklist: [docs/TESTING.md](docs/TESTING.md). targetSdk 22 risks and alternatives: [docs/TARGET_SDK.md](docs/TARGET_SDK.md).
+
 ## License
 
 MIT, see [LICENSE](LICENSE).
