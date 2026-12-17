@@ -38,10 +38,10 @@ class MainActivity : ComponentActivity() {
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> refreshRequests.trySend(Unit) }
 
     private val exportLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        if (uri != null) runAction { exportProtected(uri) }
+        if (uri != null) runAction { ProtectedAppsBackup.export(this, uri) }
     }
     private val importLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) runAction(after = { if (SettingsGuard.isProtectionEnabled(this)) startProtectionService() }) { importProtected(uri) }
+        if (uri != null) runAction(after = { if (SettingsGuard.isProtectionEnabled(this)) startProtectionService() }) { ProtectedAppsBackup.import(this, uri) }
     }
 
     /** Theme changes recompose in place; recreating the Activity made the whole UI flash. */
@@ -138,42 +138,7 @@ class MainActivity : ComponentActivity() {
             HyperOsSettings.openAppPermissionEditor(this, target)
     }
     private suspend fun refresh() = refreshMutex.withLock {
-        guard = withContext(Dispatchers.IO) {
-            val read = SettingsGuard.readState(this@MainActivity)
-            val items = SettingsGuard.getConfiguredRequiredItems(this@MainActivity)
-            val providers = items.map { pkg ->
-                val app = try { packageManager.getApplicationInfo(pkg, 0) } catch (_: PackageManager.NameNotFoundException) { null }
-                Provider(pkg, app?.let { packageManager.getApplicationLabel(it).toString() } ?: pkg, app?.enabled == true,
-                    AutostartStatusReader.check(this@MainActivity, pkg), SettingsGuard.containsPackage(read.value, pkg))
-            }
-            fun worst() = listOf(AutostartStatusReader.Status.DISABLED, AutostartStatusReader.Status.PARTIAL,
-                AutostartStatusReader.Status.UNKNOWN).firstOrNull { s -> providers.any { it.autostart == s } }
-                ?: AutostartStatusReader.Status.ENABLED
-            val prefs = SettingsGuard.prefs(this@MainActivity)
-            GuardUiState(
-                enabled = SettingsGuard.isProtectionEnabled(this@MainActivity),
-                persistent = SettingsGuard.usePersistentNotification(this@MainActivity),
-                canWrite = SettingsGuard.canWrite(this@MainActivity),
-                running = GuardService.isRunning,
-                foreground = GuardService.isForegroundRunning && GuardService.canShowPersistentNotification(this@MainActivity),
-                required = items.joinToString(","), providers = providers,
-                providerInstalled = providers.all { it.installed },
-                key = SettingsGuard.getConfiguredKey(this@MainActivity), whitelist = read.value,
-                requiredPresent = providers.all { it.present },
-                selfWhitelisted = SettingsGuard.containsPackage(read.value, packageName),
-                selfAutostart = AutostartStatusReader.check(this@MainActivity, packageName),
-                targetAutostart = worst(),
-                readError = read.error, observerError = GuardService.observerError,
-                lastCheck = prefs.getLong(SettingsGuard.LAST_CHECK, 0),
-                lastCheckSucceeded = prefs.getBoolean(SettingsGuard.LAST_CHECK_OK, false),
-                lastErrorTime = prefs.getLong(SettingsGuard.LAST_ERROR_TIME, 0),
-                lastSuccess = prefs.getLong(SettingsGuard.LAST_SUCCESS, 0),
-                lastRepair = prefs.getLong(SettingsGuard.LAST_REPAIR, 0),
-                lastError = prefs.getString(SettingsGuard.LAST_ERROR, null),
-                lastStop = LastStop.describe(this@MainActivity),
-                stopHistory = LastStop.history(this@MainActivity),
-            )
-        }
+        guard = withContext(Dispatchers.IO) { GuardStateLoader.load(this@MainActivity) }
     }
     private fun runAction(after: () -> Unit = {}, action: () -> String?) {
         if (busy) return
@@ -221,26 +186,6 @@ class MainActivity : ComponentActivity() {
             if (!GuardService.canShowPersistentNotification(this)) openNotificationSettings()
         }
         lifecycleScope.launch { refresh() }
-    }
-    private fun exportProtected(uri: Uri): String = try {
-        val apps = SettingsGuard.getConfiguredRequiredItems(this).filter { it !in SettingsGuard.KNOWN_PROVIDERS }
-        contentResolver.openOutputStream(uri)!!.use { it.write(ProtectedAppsJson.export(apps).toByteArray()) }
-        getString(R.string.ui_export_done, apps.size)
-    } catch (e: Exception) { getString(R.string.ui_action_failed, e.javaClass.simpleName) }
-    /** Merges the backup into the current list; never removes anything. */
-    private fun importProtected(uri: Uri): String = try {
-        val bytes = contentResolver.openInputStream(uri)!!.use { it.readNBytesCompat(ProtectedAppsJson.MAX_BYTES + 1) }
-        val apps = if (bytes.size > ProtectedAppsJson.MAX_BYTES) null else ProtectedAppsJson.parse(String(bytes))
-        if (apps == null) getString(R.string.ui_import_invalid) else {
-            val items = SettingsGuard.getConfiguredRequiredItems(this)
-            SettingsGuard.saveConfig(this, SettingsGuard.getConfiguredKey(this), (items + apps).joinToString(","))
-            getString(R.string.ui_import_done, (apps.toSet() - items).size)
-        }
-    } catch (e: Exception) { getString(R.string.ui_action_failed, e.javaClass.simpleName) }
-    private fun java.io.InputStream.readNBytesCompat(max: Int): ByteArray {
-        val out = java.io.ByteArrayOutputStream(); val buf = ByteArray(8192)
-        while (out.size() < max) { val n = read(buf, 0, minOf(buf.size, max - out.size())); if (n < 0) break; out.write(buf, 0, n) }
-        return out.toByteArray()
     }
     private fun shareReport() {
         val device = DiagnosticReport.Device(BuildConfig.VERSION_NAME, Build.VERSION.RELEASE, Build.VERSION.SDK_INT,
