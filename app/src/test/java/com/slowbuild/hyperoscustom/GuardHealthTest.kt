@@ -38,6 +38,30 @@ class GuardHealthTest {
         for (modes in listOf(null to 0, 0 to null, 0 to 3, 2 to 0, null to null))
             assertEquals(AutostartStatusReader.Status.UNKNOWN, AutostartStatusReader.combine(modes.first, modes.second))
     }
+    @Test fun defaultAndHistoricalSuccessCannotImplyCurrentHealth() {
+        assertFalse(GuardUiState().monitoringVerified)
+        assertFalse(healthy.copy(lastCheck = -1).monitoringVerified)
+        assertFalse(healthy.copy(lastCheck = 0, lastSuccess = 100, lastRepair = 100).monitoringVerified)
+        assertFalse(healthy.copy(lastCheckSucceeded = false, lastSuccess = 100).monitoringVerified)
+        assertFalse(healthy.copy(readError = "").monitoringVerified)
+        assertFalse(healthy.copy(observerError = "").monitoringVerified)
+    }
+    @Test fun foregroundNotificationAndHistoricalStopAreNotHealthProof() {
+        assertTrue(healthy.copy(persistent = false, foreground = false, lastStop = "old stop").monitoringVerified)
+        assertFalse(healthy.copy(running = false, foreground = true).monitoringVerified)
+    }
+    @Test fun vendorModeMatrixOnlyAcceptsKnownAllowedOrIgnoredPairs() {
+        val modes = listOf(null, -1, 0, 1, 2, 3, 4)
+        for (primary in modes) for (secondary in modes) {
+            val expected = when (primary to secondary) {
+                0 to 0 -> AutostartStatusReader.Status.ENABLED
+                1 to 1 -> AutostartStatusReader.Status.DISABLED
+                0 to 1, 1 to 0 -> AutostartStatusReader.Status.PARTIAL
+                else -> AutostartStatusReader.Status.UNKNOWN
+            }
+            assertEquals("AppOps $primary/$secondary", expected, AutostartStatusReader.combine(primary, secondary))
+        }
+    }
 }
 
 class AutostartAlertTest {
