@@ -25,7 +25,7 @@ internal object FcmAppScanner {
             } catch (_: Exception) { null } }
             .sortedWith(compareBy({ it.label.lowercase(Locale.ROOT) }, { it.packageName }))
     }
-    /** Every launchable app, for protecting apps that do not use FCM (Shizuku, CarWith, ...). */
+    /** Every launchable app, for protecting apps that do not use FCM (CarWith, ...). */
     fun scanAll(context: Context): List<AppEntry> {
         val pm = context.packageManager
         return pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)

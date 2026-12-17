@@ -4,12 +4,12 @@ A HyperOS utility by **HUNGBUI / Slowbuild**. Written in **Kotlin** with **Jetpa
 
 <img src="docs/app-icon.png" width="128" alt="HyperOS Custom icon" />
 
-The home screen shows a status card with **Enable protection / Check & repair**, a tappable **Next** line that takes you straight to the step that is left, and a 2×2 grid of four cards: **Push service**, **Protected apps**, **Autostart automation** (Shizuku) and **Advanced options**. Tap a card to open its screen. The theme is plain black / white (or follow the system), with a quick switch in the top-right corner. **Advanced options** holds the manual switches, history, whitelist, reconnect, app scan, key/package configuration and **Check for updates**. Permissions that need your confirmation still open the system page; without Shizuku the app cannot turn Autostart on for you.
+The home screen shows a status card with **Enable protection / Check & repair**, a tappable **Next** line that takes you straight to the step that is left, and a grid of cards: **Push service**, **Protected apps** and **Advanced options**. Tap a card to open its screen. The theme is plain black / white (or follow the system), with a quick switch in the top-right corner. **Advanced options** holds the manual switches, history, whitelist, reconnect, app scan, key/package configuration and **Check for updates**. Permissions that need your confirmation still open the system page; the app cannot turn Autostart on for you: use the Autostart button, which opens the switch in App info.
 
 ## Notification protection
 
 - **Push service**: choose one or more push services: Google Play services (`com.google.android.gms`) and ReVanced microG (`app.revanced.android.gms`). Custom packages live in the advanced configuration.
-- **Protected apps**: add other apps that must stay out of background restrictions (messaging apps, Shizuku, CarWith, and so on). The dialog has a search box. By default it lists only apps that receive FCM push; turn on **Show all apps** to list every app with a launcher icon. The configuration is stored as a comma-separated package list.
+- **Protected apps**: add other apps that must stay out of background restrictions (messaging apps, CarWith, and so on). The dialog has a search box. By default it lists only apps that receive FCM push; turn on **Show all apps** to list every app with a launcher icon. The configuration is stored as a comma-separated package list.
 - It only edits a list that is **readable and non-empty**: it keeps the existing packages and adds the providers and HyperOS Custom itself in a single write, avoiding duplicates. It never restores an old backup and never adds WeChat or Play Store on its own. Any format other than a comma-separated package list is reported as incompatible and is not written.
 - A missing key, an empty list, an unrecognised format, a read error and a write error are reported separately. A missing key is not enough to conclude the ROM is unsupported: check compatibility before changing anything by hand.
 - After a write it reads the value back and only reports success when the packages to protect and the original packages are still there.
@@ -25,19 +25,10 @@ The UI updates on preference and lifecycle changes and service state; there is n
 
 Autostart changes have no public API to observe: they are noticed when you return to the app, on a manual check, on a whitelist event, or on the fallback schedule. The warning can be more than 30 minutes late while the phone sleeps. The persistent notification shows service errors and warnings; a background-only service has no such warning and is easier for the ROM to stop.
 
-Without Shizuku the app does not turn Autostart on: the Modify system settings permission is not enough to change that switch (see Shizuku below). HyperOS can still stop the app or optimise its auto-start permission. The heartbeat reconnect is only sent to GMS/GSF when the GMS provider is selected; with ReVanced or any other package the app reports it as unverified and sends nothing to a Google replacement.
+The app does not turn Autostart on: the Modify system settings permission is not enough to change that switch, so you switch it on yourself in App info. HyperOS can still stop the app or optimise its auto-start permission. The heartbeat reconnect is only sent to GMS/GSF when the GMS provider is selected; with ReVanced or any other package the app reports it as unverified and sends nothing to a Google replacement.
 
-The app keeps `targetSdk 22` for the platform's private Settings.System write path, with `compileSdk 35` and `minSdk 24` (required by the Shizuku API library). Compose and Activity are pinned to a line compatible with SDK 35. Recent Android versions can refuse to install an old target; when installing a test build over ADB on Android 14+, use `adb install --bypass-low-target-sdk-block ...`. It is not distributed through Google Play.
+The app keeps `targetSdk 22` for the platform's private Settings.System write path, with `compileSdk 35` and `minSdk 24`. Compose and Activity are pinned to a line compatible with SDK 35. Recent Android versions can refuse to install an old target; when installing a test build over ADB on Android 14+, use `adb install --bypass-low-target-sdk-block ...`. It is not distributed through Google Play.
 
-## Shizuku (optional)
-
-With Shizuku the app turns Autostart (AppOps `10008` and `10053`) back on for itself, the push services and Protected apps. Everything else works the same without it.
-
-- The **Autostart automation** card shows the state: **Needs setup** (not installed, not running or permission not granted), **Off** or **On**. When Shizuku is ready, tap the card to switch it on or off.
-- When it is on, after every successful check or repair the app runs `appops set <package> 10008|10053 allow` through Shizuku (shell privileges). Package names are validated before any command is built.
-- When Shizuku is ready, **Advanced options** also shows two optional tools: **Allow background access** (`appops` RUN_IN_BACKGROUND / RUN_ANY_IN_BACKGROUND, `dumpsys deviceidle whitelist +pkg`, `am set-standby-bucket pkg active`, and WRITE_SETTINGS for this app) and **Why was it stopped?** (`dumpsys activity exit-info` and `am get-standby-bucket` for each protected app). **Wake FCM** also sends the GMS heartbeat broadcasts as the shell user. Nothing else runs through Shizuku.
-- Shizuku without root is lost when the phone restarts; start it again with Wireless debugging (Android 11+) or ADB. Shizuku has a start-on-boot option but it needs Wi-Fi at that moment; add Shizuku to **Protected apps** so HyperOS is less likely to stop it.
-- The command path is covered by unit tests and was checked with `appops` over ADB on a Redmi K70 Pro (HyperOS 3). Lasting automatic recovery after HyperOS turns Autostart off, and other ROMs, are not verified.
 
 ## Updates
 

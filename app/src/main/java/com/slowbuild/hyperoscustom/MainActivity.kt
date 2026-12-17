@@ -19,7 +19,6 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import rikka.shizuku.Shizuku
 
 class MainActivity : ComponentActivity() {
     private var guard by mutableStateOf(GuardUiState())
@@ -33,24 +32,10 @@ class MainActivity : ComponentActivity() {
     private var update by mutableStateOf<UpdateChecker.Release?>(null)
     private var checkingUpdate by mutableStateOf(false)
     private var updateProgress by mutableStateOf<Int?>(null)
-    private var report by mutableStateOf<String?>(null)
     private val refreshMutex = Mutex()
     private val refreshRequests = Channel<Unit>(Channel.CONFLATED)
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> refreshRequests.trySend(Unit) }
 
-    private val shizukuReceived = Shizuku.OnBinderReceivedListener { refreshRequests.trySend(Unit) }
-    private val shizukuDead = Shizuku.OnBinderDeadListener { refreshRequests.trySend(Unit) }
-    private val shizukuPermission = Shizuku.OnRequestPermissionResultListener { _, _ -> refreshRequests.trySend(Unit) }
-    private fun shizukuAction() {
-        try {
-            when (ShizukuHelper.state(this)) {
-                ShizukuHelper.State.NOT_INSTALLED -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://shizuku.rikka.app/download/")))
-                ShizukuHelper.State.NOT_RUNNING -> packageManager.getLaunchIntentForPackage(ShizukuHelper.PACKAGE)?.let(::startActivity)
-                ShizukuHelper.State.NEEDS_PERMISSION -> Shizuku.requestPermission(1)
-                ShizukuHelper.State.READY -> {}
-            }
-        } catch (e: RuntimeException) { message = getString(R.string.ui_action_failed, e.javaClass.simpleName) }
-    }
     /** Theme changes recompose in place; recreating the Activity made the whole UI flash. */
     private fun applyBars() {
         val dark = when (themeMode) {
@@ -82,9 +67,6 @@ class MainActivity : ComponentActivity() {
                         if (result.changed) FcmReconnect.kick(this@MainActivity)
                         result.message
                     } },
-                    onShizuku = ::shizukuAction,
-                    onShizukuToggle = { on -> ShizukuHelper.setEnabled(this, on)
-                        if (on) runAction { SettingsGuard.repair(this@MainActivity).message } else lifecycleScope.launch { refresh() } },
                     onSelectProviders = { saveConfig(guard.key, it.joinToString(",")) },
                     onSaveConfig = ::saveConfig,
                     onPermission = ::openWriteSettings,
@@ -92,12 +74,8 @@ class MainActivity : ComponentActivity() {
                     onSelfSettings = { HyperOsSettings.openAppPermissionEditor(this, packageName) },
                     onSelfBattery = { HyperOsSettings.openBatterySettings(this, packageName, getString(R.string.app_name)) },
                     onNotificationSettings = ::openNotificationSettings,
-                    onReconnect = { runAction { getString(if (FcmReconnect.kick(this@MainActivity) or ShizukuTools.wakeFcm(this@MainActivity))
+                    onReconnect = { runAction { getString(if (FcmReconnect.kick(this@MainActivity))
                         R.string.wake_sent else R.string.reconnect_unverified) } },
-                    onShizukuGrant = { runAction { getString(R.string.ui_tool_grant_done, ShizukuTools.grant(this@MainActivity)) } },
-                    onShizukuReport = { lifecycleScope.launch { report = withContext(Dispatchers.IO) { ShizukuTools.report(this@MainActivity) } } },
-                    report = report,
-                    onCloseReport = { report = null },
                     onDiagnostics = ::openDiagnostics,
                     onScan = ::scan,
                     allApps = allApps,
@@ -117,8 +95,6 @@ class MainActivity : ComponentActivity() {
         LastStop.unseenAbnormal(this)?.let { message = getString(R.string.ui_last_stop_notice, it) }
         if (System.currentTimeMillis() - SettingsGuard.prefs(this).getLong("last_update_check", 0L) > 24 * 3600_000L) checkUpdate(manual = false)
         SettingsGuard.prefs(this).registerOnSharedPreferenceChangeListener(prefsListener)
-        Shizuku.addBinderReceivedListener(shizukuReceived); Shizuku.addBinderDeadListener(shizukuDead)
-        Shizuku.addRequestPermissionResultListener(shizukuPermission)
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 refreshRequests.trySend(Unit)
@@ -132,8 +108,6 @@ class MainActivity : ComponentActivity() {
         super.onSaveInstanceState(outState)
     }
     override fun onDestroy() {
-        Shizuku.removeBinderReceivedListener(shizukuReceived); Shizuku.removeBinderDeadListener(shizukuDead)
-        Shizuku.removeRequestPermissionResultListener(shizukuPermission)
         SettingsGuard.prefs(this).unregisterOnSharedPreferenceChangeListener(prefsListener)
         super.onDestroy()
     }
@@ -184,7 +158,6 @@ class MainActivity : ComponentActivity() {
                 lastSuccess = prefs.getLong(SettingsGuard.LAST_SUCCESS, 0),
                 lastRepair = prefs.getLong(SettingsGuard.LAST_REPAIR, 0),
                 lastError = prefs.getString(SettingsGuard.LAST_ERROR, null),
-                shizuku = ShizukuHelper.state(this@MainActivity), shizukuAuto = ShizukuHelper.isEnabled(this@MainActivity),
                 lastStop = LastStop.describe(this@MainActivity),
             )
         }

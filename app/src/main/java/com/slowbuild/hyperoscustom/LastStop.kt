@@ -7,7 +7,7 @@ import android.os.Build
 import java.text.DateFormat
 import java.util.Date
 
-/** The reason this app's process last ended, from Android itself (API 30+); no Shizuku needed. */
+/** The reason this app's process last ended, from Android itself (API 30+). */
 internal object LastStop {
     private val NAMES = mapOf(1 to "exited itself", 2 to "killed by a signal", 3 to "low memory", 4 to "crash", 5 to "native crash",
         6 to "not responding", 9 to "too many resources", 10 to "stopped by the user or system cleaner", 11 to "force-stopped",

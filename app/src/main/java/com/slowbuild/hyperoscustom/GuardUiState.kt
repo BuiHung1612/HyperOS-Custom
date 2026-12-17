@@ -9,8 +9,6 @@ internal data class GuardUiState(
     val required: String = SettingsGuard.GMS,
     val providers: List<Provider> = emptyList(),
     val providerInstalled: Boolean = false,
-    val shizuku: ShizukuHelper.State = ShizukuHelper.State.NOT_INSTALLED,
-    val shizukuAuto: Boolean = false,
     val key: String = "MILLET_NO_RESTRICT_APP",
     val whitelist: String? = null,
     val requiredPresent: Boolean = false,

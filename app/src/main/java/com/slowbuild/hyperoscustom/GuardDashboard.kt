@@ -95,8 +95,6 @@ internal fun GuardDashboard(
     onRepair: () -> Unit = {},
     onQuickProtect: () -> Unit = {},
     onSelectProviders: (Set<String>) -> Unit = {},
-    onShizuku: () -> Unit = {},
-    onShizukuToggle: (Boolean) -> Unit = {},
     onSaveConfig: (String, String) -> Unit = { _, _ -> },
     onPermission: () -> Unit = {},
     onTargetSettings: (String) -> Unit = {},
@@ -116,10 +114,6 @@ internal fun GuardDashboard(
     onInstallUpdate: () -> Unit = {},
     onAppSettings: (String) -> Unit = {},
     onAppearance: (String) -> Unit = {},
-    onShizukuGrant: () -> Unit = {},
-    onShizukuReport: () -> Unit = {},
-    report: String? = null,
-    onCloseReport: () -> Unit = {},
 ) {
     var advanced by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = advanced) { advanced = false }
@@ -246,18 +240,8 @@ internal fun GuardDashboard(
                                 }
                             }
                             Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                val ready = state.shizuku == ShizukuHelper.State.READY
-                                GridTile(Icons.Outlined.Build, stringResource(R.string.ui_shizuku_title), stringResource(R.string.ui_tile_shizuku_summary),
-                                    { if (ready) onShizukuToggle(!state.shizukuAuto) else onShizuku() },
-                                    "shizuku_action", Modifier.weight(1f).fillMaxHeight()) {
-                                    StatusPill(stringResource(when {
-                                        ready && state.shizukuAuto -> R.string.ui_tile_on
-                                        ready -> R.string.ui_tile_off
-                                        else -> R.string.ui_tile_setup
-                                    }), ready && state.shizukuAuto)
-                                }
                                 GridTile(Icons.Outlined.Settings, stringResource(R.string.ui_advanced_options),
-                                    stringResource(R.string.ui_advanced_options_summary), { advanced = true }, "advanced_options", Modifier.weight(1f).fillMaxHeight())
+                                    stringResource(R.string.ui_advanced_options_summary), { advanced = true }, "advanced_options", Modifier.fillMaxWidth().fillMaxHeight())
                             }
                         }
                     }
@@ -270,13 +254,6 @@ internal fun GuardDashboard(
                                 update != null -> stringResource(R.string.ui_update_available, update.version)
                                 else -> stringResource(R.string.ui_update_version, BuildConfig.VERSION_NAME)
                             }, { if (update != null) dialog = "update" else if (!checkingUpdate) { manualCheck = true; onCheckUpdate() } }, "check_update")
-                        }
-                    }
-                    if (state.shizuku == ShizukuHelper.State.READY) item {
-                        SectionCard {
-                            ActionRow(stringResource(R.string.ui_tool_grant), stringResource(R.string.ui_tool_grant_sum), onShizukuGrant, "shizuku_grant")
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            ActionRow(stringResource(R.string.ui_tool_report), stringResource(R.string.ui_tool_report_sum), onShizukuReport, "shizuku_report")
                         }
                     }
                     item {
@@ -379,9 +356,6 @@ internal fun GuardDashboard(
             }
         }
     }
-    if (report != null) AlertDialog(onDismissRequest = onCloseReport, title = { Text(stringResource(R.string.ui_tool_report)) },
-        text = { SelectionContainer { Text(report, Modifier.verticalScroll(rememberScrollState()), style = MaterialTheme.typography.bodySmall) } },
-        confirmButton = { TextButton(onClick = onCloseReport) { Text(stringResource(android.R.string.ok)) } })
     when (dialog) {
         "provider", "apps" -> {
             val current = state.providers.map { it.packageName }

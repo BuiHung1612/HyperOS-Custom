@@ -38,12 +38,3 @@ class GuardHealthTest {
             assertEquals(AutostartStatusReader.Status.UNKNOWN, AutostartStatusReader.combine(modes.first, modes.second))
     }
 }
-
-class ShizukuCommandTest {
-    @org.junit.Test fun buildsBothAutostartOpsAndRejectsInjection() {
-        assertEquals("appops set a.b 10008 allow; appops set a.b 10053 allow", ShizukuHelper.command(listOf("a.b")))
-        assertNull(ShizukuHelper.command(listOf("a.b; rm -rf /", "nodots", "")))
-        assertEquals("appops set a.b 10008 allow; appops set a.b 10053 allow",
-            ShizukuHelper.command(listOf("a.b", "x y.z; id")))
-    }
-}
