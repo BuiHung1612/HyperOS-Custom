@@ -21,6 +21,7 @@ internal object DiagnosticReport {
             else -> "unrecognized format"
         }
         val known = state.providers.filter { it.packageName in SettingsGuard.KNOWN_PROVIDERS }
+        val customCount = state.providers.size - known.size
         return buildString {
             appendLine("$selfName ${device.appVersion}")
             appendLine("Android ${device.androidRelease} (API ${device.sdk}) · ${device.model}")
@@ -33,9 +34,10 @@ internal object DiagnosticReport {
             appendLine("Can modify system settings: ${yes(state.canWrite)}")
             appendLine("Guard whitelisted: ${yes(state.selfWhitelisted)} · Autostart: ${state.selfAutostart}")
             appendLine()
-            if (known.isEmpty()) appendLine("Push providers: none of the known ones selected")
+            if (state.providers.isEmpty()) appendLine("Push providers: none selected")
             known.forEach { appendLine("Provider ${it.packageName}: installed=${yes(it.installed)} autostart=${it.autostart} in whitelist=${yes(it.present)}") }
-            appendLine("Other protected apps: ${state.providers.size - known.size}")
+            if (customCount > 0) appendLine("Custom push services: $customCount")
+            appendLine("Other protected apps: ${state.protectedApps.size}")
             appendLine()
             appendLine("Protection enabled: ${yes(state.enabled)} · service running: ${yes(state.running)} · foreground: ${yes(state.foreground)}")
             appendLine("Observer problem: ${state.observerError ?: "none"}")

@@ -31,8 +31,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val KNOWN_PROVIDERS = SettingsGuard.KNOWN_PROVIDERS
-
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class, ExperimentalMaterial3Api::class)
 @Composable
 internal fun GuardDashboard(
@@ -47,7 +45,8 @@ internal fun GuardDashboard(
     onRepair: () -> Unit = {},
     onQuickProtect: () -> Unit = {},
     onSelectProviders: (Set<String>) -> Unit = {},
-    onSaveConfig: (String, String) -> Unit = { _, _ -> },
+    onSelectProtected: (Set<String>) -> Unit = {},
+    onSaveConfig: (String, String, String) -> Unit = { _, _, _ -> },
     onPermission: () -> Unit = {},
     onTargetSettings: (String) -> Unit = {},
     onSelfSettings: () -> Unit = {},
@@ -142,12 +141,14 @@ internal fun GuardDashboard(
                                 val next = when {
                                     !state.canWrite -> stringResource(R.string.ui_next_permission)
                                     !state.enabled -> stringResource(R.string.ui_next_enable)
+                                    state.providers.isEmpty() -> stringResource(R.string.select_provider)
                                     state.selfAutostart != AutostartStatusReader.Status.ENABLED -> stringResource(R.string.ui_next_autostart, stringResource(R.string.app_name))
                                     blocker != null -> stringResource(R.string.ui_next_autostart, blocker.name)
                                     else -> null
                                 }
                                 val fix: () -> Unit = {
                                     if (!state.canWrite || !state.enabled) onQuickProtect()
+                                    else if (state.providers.isEmpty()) dialog = "provider"
                                     else if (state.selfAutostart != AutostartStatusReader.Status.ENABLED) onSelfSettings()
                                     else blocker?.let { onTargetSettings(it.packageName) }
                                 }
@@ -185,13 +186,12 @@ internal fun GuardDashboard(
                         }
                     }
                     item {
-                        val known = state.providers.filter { it.packageName in KNOWN_PROVIDERS }
-                        val extra = state.providers.filter { it.packageName !in KNOWN_PROVIDERS }
-                        val pushOk = known.isNotEmpty() && known.all { it.installed && it.autostart == AutostartStatusReader.Status.ENABLED }
+                        val extra = state.protectedApps
+                        val pushOk = state.providersHealthy
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 GridTile(Icons.Outlined.Notifications, stringResource(R.string.ui_monitored_app).lowercase().replaceFirstChar { it.uppercase() },
-                                    known.joinToString(" + ") { it.name }.ifEmpty { stringResource(R.string.ui_tile_none) },
+                                    state.providers.joinToString(" + ") { it.name }.ifEmpty { stringResource(R.string.ui_no_push_provider) },
                                     { if (!busy) dialog = "provider" }, "select_provider", Modifier.weight(1f).fillMaxHeight()) {
                                     StatusPill(stringResource(if (pushOk) R.string.autostart_enabled else R.string.status_attention), pushOk)
                                 }
@@ -292,7 +292,7 @@ internal fun GuardDashboard(
                                     HorizontalDivider(Modifier.padding(top = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
                                     ActionRow(app.label, statusText(app.status), { onAppSettings(app.packageName) })
                                 }
-                                val protectedNow = state.providers.map { it.packageName }.toSet()
+                                val protectedNow = (state.providers + state.protectedApps).map { it.packageName }.toSet()
                                 val suggested = apps.filter { it.packageName !in protectedNow }
                                 if (suggested.isNotEmpty()) {
                                     Text(stringResource(R.string.ui_suggested_title), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.labelLarge)
@@ -337,21 +337,29 @@ internal fun GuardDashboard(
     }
     when (dialog) {
         "provider", "apps" -> {
-            val current = state.providers.map { it.packageName }
             val isProvider = dialog == "provider"
             var showAll by rememberSaveable { mutableStateOf(false) }
             val source = if (showAll) allApps ?: apps else apps
-            val keep = current.filter { (it in KNOWN_PROVIDERS) != isProvider }.toSet()
-            val choices = if (isProvider) listOf(SettingsGuard.GMS to stringResource(R.string.ui_google_provider),
-                SettingsGuard.MICROG to stringResource(R.string.ui_microg_provider))
-            else (current.filter { it !in KNOWN_PROVIDERS } + source.orEmpty().map { it.packageName }).distinct().map { p ->
-                p to (source?.firstOrNull { it.packageName == p }?.label ?: state.providers.firstOrNull { it.packageName == p }?.name ?: p) }
+            val google = stringResource(R.string.ui_google_provider)
+            val microg = stringResource(R.string.ui_microg_provider)
+            val choices = if (isProvider) listOf(SettingsGuard.GMS to google, SettingsGuard.MICROG to microg) +
+                state.providers.filter { it.packageName !in SettingsGuard.KNOWN_PROVIDERS }.map { it.packageName to it.name }
+            else remember(state.protectedApps, state.providers, source) {
+                val providers = state.providers.mapTo(hashSetOf()) { it.packageName }
+                val labels = (state.protectedApps.map { it.packageName to it.name } +
+                    source.orEmpty().map { it.packageName to it.label }).toMap()
+                labels.filterKeys { it !in providers }.toList()
+            }
+            val initial = (if (isProvider) state.providers else state.protectedApps).mapTo(linkedSetOf()) { it.packageName }
             MultiChoiceDialog(stringResource(if (isProvider) R.string.select_provider else R.string.ui_choose_apps), choices,
-                current.filter { (it in KNOWN_PROVIDERS) == isProvider }.toSet(), keep.isNotEmpty(), showSearch = !isProvider,
+                initial, allowEmpty = true, showSearch = !isProvider,
                 extra = if (isProvider) null else ({ Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.ui_show_all_apps), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                     Switch(showAll, { showAll = it; if (it) onScanAll() }, Modifier.testTag("show_all_apps")) } }),
-                onDismiss = { dialog = null }) { onSelectProviders(keep + it); dialog = null }
+                onDismiss = { dialog = null }) {
+                if (isProvider) onSelectProviders(it) else onSelectProtected(it)
+                dialog = null
+            }
         }
         "scan" -> {
             var q by rememberSaveable { mutableStateOf("") }
@@ -375,7 +383,10 @@ internal fun GuardDashboard(
         "appearance" -> ChoiceDialog(stringResource(R.string.appearance_title), listOf(
             stringResource(R.string.theme_system), stringResource(R.string.theme_light), stringResource(R.string.theme_dark)),
             onDismiss = { dialog = null }) { dialog = null; onAppearance(listOf("system", "light", "dark")[it]) }
-        "advanced" -> AdvancedDialog(state, onDismiss = { dialog = null }) { key, item -> dialog = null; onSaveConfig(key, item) }
+        "advanced" -> AdvancedDialog(state, onDismiss = { dialog = null }) { key, providers, apps ->
+            dialog = null
+            onSaveConfig(key, providers, apps)
+        }
     }
 }
 

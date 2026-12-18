@@ -6,7 +6,10 @@ import java.lang.reflect.Method
 
 /** Vendor AppOps are read-only and best-effort; unreadable modes remain UNKNOWN. */
 internal object AutostartStatusReader {
-    enum class Status { ENABLED, PARTIAL, DISABLED, UNKNOWN }
+    enum class Status {
+        ENABLED, PARTIAL, DISABLED, UNKNOWN;
+        val isOff get() = this == PARTIAL || this == DISABLED
+    }
     private val checkOpMethod: Method? by lazy {
         try { AppOpsManager::class.java.getMethod("checkOpNoThrow", Int::class.javaPrimitiveType,
             Int::class.javaPrimitiveType, String::class.java) }

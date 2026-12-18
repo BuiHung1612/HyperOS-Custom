@@ -37,6 +37,7 @@
     <string name="whitelist_empty">Whitelist is empty. Compatibility is unknown; no value was written. Check this ROM.</string>
     <string name="whitelist_read_failed">Cannot read whitelist. No repair confirmed; check ROM compatibility and permissions.</string>
     <string name="whitelist_write_failed">Whitelist write failed. No repair confirmed.</string>
+    <string name="whitelist_changed_externally">The whitelist changed during the check. Nothing was overwritten; try again.</string>
     <string name="whitelist_verify_failed">Whitelist read-back did not confirm the update. No repair confirmed.</string>
     <string name="invalid_package">Invalid package name. No value was written.</string>
     <string name="autostart_warning">Autostart disabled or partially enabled: %1$s. Open its settings and check Autostart.</string>

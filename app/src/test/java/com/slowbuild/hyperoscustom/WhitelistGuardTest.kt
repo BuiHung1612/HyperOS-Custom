@@ -13,12 +13,14 @@ class WhitelistGuardTest {
         var permissionCheckFails = false
         var verifyReadFails = false
         var readBack: String? = null
+        var onSecondRead: (() -> Unit)? = null
         var writes = 0
         var reads = 0
         override fun read(): String? {
             reads++
-            if (readFails || (reads > 1 && verifyReadFails)) throw SecurityException()
-            return if (reads > 1 && readBack != null) readBack else value
+            if (reads == 2) onSecondRead?.invoke()
+            if (readFails || (writes > 0 && verifyReadFails)) throw SecurityException()
+            return if (writes > 0 && readBack != null) readBack else value
         }
         override fun canWrite(): Boolean {
             if (permissionCheckFails) throw SecurityException()
@@ -104,6 +106,23 @@ class WhitelistGuardTest {
         assertEquals(WhitelistGuard.State.REPAIRED, outcome.state)
         assertEquals(store.readBack, outcome.value)
         assertEquals(1, store.writes)
+    }
+    @Test fun doesNotOverwriteAnExternalAdditionBetweenReadAndPrewriteCheck() {
+        val store = Store("one.two")
+        store.onSecondRead = { store.value = "one.two,new.app" }
+        expect(store, WhitelistGuard.State.CHANGED_EXTERNALLY)
+        assertEquals("one.two,new.app", store.value)
+    }
+    @Test fun detectsThatAnotherWriterAlreadyAddedTheRequiredPackage() {
+        val store = Store("one.two")
+        store.onSecondRead = { store.value = "one.two,$required" }
+        expect(store, WhitelistGuard.State.PRESENT)
+    }
+    @Test fun nullOrFailedPrewriteReadCannotTriggerAWrite() {
+        val missing = Store("one.two").also { store -> store.onSecondRead = { store.value = null } }
+        expect(missing, WhitelistGuard.State.CHANGED_EXTERNALLY)
+        val failed = Store("one.two").also { store -> store.onSecondRead = { throw SecurityException() } }
+        expect(failed, WhitelistGuard.State.READ_FAILED)
     }
     @Test fun alreadyPresentDoesNotRewriteDuplicatesOrFormatting() {
         val original = " one.two, $required,one.two,, "
