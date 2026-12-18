@@ -5,9 +5,9 @@ import org.junit.Test
 import com.slowbuild.hyperoscustom.AutostartStatusReader.Status as S
 
 class GuardHealthTest {
-    private val healthy = GuardUiState(enabled = true, running = true, canWrite = true, requiredPresent = true,
-        selfWhitelisted = true, providerInstalled = true, selfAutostart = AutostartStatusReader.Status.ENABLED,
-        targetAutostart = AutostartStatusReader.Status.ENABLED, lastCheck = 100, lastCheckSucceeded = true)
+    private val provider = GuardedApp(SettingsGuard.MICROG, "microG RE", true, S.ENABLED, true)
+    private val healthy = GuardUiState(enabled = true, running = true, canWrite = true, providers = listOf(provider),
+        selfWhitelisted = true, selfAutostart = S.ENABLED, lastCheck = 100, lastCheckSucceeded = true)
     @Test fun configuredIsNotRunning() {
         assertTrue(healthy.monitoringVerified)
         assertFalse(healthy.copy(running = false).monitoringVerified)
@@ -16,12 +16,12 @@ class GuardHealthTest {
     @Test fun allAutostartUncertaintyPreventsGreen() {
         for (status in AutostartStatusReader.Status.entries.filter { it != AutostartStatusReader.Status.ENABLED }) {
             assertFalse(healthy.copy(selfAutostart = status).monitoringVerified)
-            assertFalse(healthy.copy(targetAutostart = status).monitoringVerified)
+            assertFalse(healthy.copy(providers = listOf(provider.copy(autostart = status))).monitoringVerified)
         }
     }
     @Test fun missingPermissionsValuesOrSuccessfulCheckPreventGreen() {
-        listOf(healthy.copy(canWrite = false), healthy.copy(requiredPresent = false),
-            healthy.copy(selfWhitelisted = false), healthy.copy(providerInstalled = false),
+        listOf(healthy.copy(canWrite = false), healthy.copy(providers = listOf(provider.copy(present = false))),
+            healthy.copy(selfWhitelisted = false), healthy.copy(providers = listOf(provider.copy(installed = false))),
             healthy.copy(lastCheck = 0), healthy.copy(lastCheckSucceeded = false),
             healthy.copy(readError = "error"), healthy.copy(observerError = "error")).forEach {
             assertFalse(it.monitoringVerified)
@@ -50,6 +50,13 @@ class GuardHealthTest {
         assertTrue(healthy.copy(persistent = false, foreground = false, lastStop = "old stop").monitoringVerified)
         assertFalse(healthy.copy(running = false, foreground = true).monitoringVerified)
     }
+    @Test fun ordinaryAppsCannotStandInForPushServicesOrPoisonTheirAutostartVerdict() {
+        val ordinary = GuardedApp("car.example.connect", "Car app", false, S.UNKNOWN, true)
+        assertFalse(healthy.copy(providers = emptyList(), protectedApps = listOf(ordinary)).monitoringVerified)
+        assertTrue(healthy.copy(protectedApps = listOf(ordinary)).monitoringVerified)
+        assertTrue(healthy.copy(providers = listOf(provider.copy(packageName = "custom.example.push"))).monitoringVerified)
+        assertFalse(healthy.copy(protectedApps = listOf(ordinary.copy(present = false))).monitoringVerified)
+    }
     @Test fun vendorModeMatrixOnlyAcceptsKnownAllowedOrIgnoredPairs() {
         val modes = listOf(null, -1, 0, 1, 2, 3, 4)
         for (primary in modes) for (secondary in modes) {
@@ -65,17 +72,36 @@ class GuardHealthTest {
 }
 
 class AutostartAlertTest {
-    @Test fun alertsOnlyOnNewTransitionsToBad() {
-        assertEquals(setOf("a"), AutostartAlert.newlyBad(emptySet(), setOf("a")))
-        assertEquals(emptySet<String>(), AutostartAlert.newlyBad(setOf("a"), setOf("a")))
-        assertEquals(setOf("b"), AutostartAlert.newlyBad(setOf("a"), setOf("a", "b")))
-        assertEquals(emptySet<String>(), AutostartAlert.newlyBad(setOf("a", "b"), setOf("b")))
-        assertEquals(setOf("a"), AutostartAlert.newlyBad(emptySet(), setOf("a")))
+    @Test fun deniedPostCanRetryAndConfirmedDeliveryIsNotRepeated() {
+        val bad = mapOf("a" to S.DISABLED)
+        val action = AutostartAlert.Action.ALERT
+        assertEquals(action, AutostartAlert.plan(emptySet(), emptySet(), bad).action)
+        // No reported or rendered state changes if posting is denied or throws.
+        assertEquals(action, AutostartAlert.plan(emptySet(), emptySet(), bad).action)
+        assertEquals(AutostartAlert.Action.KEEP, AutostartAlert.plan(setOf("a"), setOf("a"), bad).action)
+        assertEquals(action, AutostartAlert.plan(setOf("a"), setOf("a"), bad + ("b" to S.PARTIAL)).action)
+    }
+    @Test fun partialRecoverySilentlyUpdatesExistingAlertWithOnlyStillBadPackages() {
+        val previous = setOf("a", "b")
+        val plan = AutostartAlert.plan(previous, previous, mapOf("a" to S.ENABLED, "b" to S.PARTIAL))
+        assertEquals(AutostartAlert.Action.UPDATE_SILENTLY, plan.action)
+        assertEquals(setOf("b"), plan.bad)
+        assertEquals(setOf("b"), plan.stillReported)
+    }
+    @Test fun unknownDoesNotProveFailureOrRecovery() {
+        val alerted = setOf("a")
+        val unknown = AutostartAlert.plan(alerted, alerted, mapOf("a" to S.UNKNOWN))
+        assertEquals(AutostartAlert.Action.CLEAR, unknown.action)
+        assertEquals(alerted, unknown.stillReported)
+        assertEquals(AutostartAlert.Action.KEEP, AutostartAlert.plan(unknown.stillReported, emptySet(), mapOf("a" to S.DISABLED)).action)
+        val recovered = AutostartAlert.plan(unknown.stillReported, emptySet(), mapOf("a" to S.ENABLED))
+        assertTrue(recovered.stillReported.isEmpty())
+        assertEquals(AutostartAlert.Action.ALERT, AutostartAlert.plan(recovered.stillReported, emptySet(), mapOf("a" to S.DISABLED)).action)
     }
     @Test fun offListIgnoresUnknownAndUninstalled() {
         val state = GuardUiState(selfAutostart = S.DISABLED, providers = listOf(
-            Provider("p.off", "Off", true, S.PARTIAL, true), Provider("p.unknown", "U", true, S.UNKNOWN, true),
-            Provider("p.gone", "Gone", false, S.DISABLED, false), Provider("p.ok", "Ok", true, S.ENABLED, true)))
+            GuardedApp("p.off", "Off", true, S.PARTIAL, true), GuardedApp("p.unknown", "U", true, S.UNKNOWN, true),
+            GuardedApp("p.gone", "Gone", false, S.DISABLED, false), GuardedApp("p.ok", "Ok", true, S.ENABLED, true)))
         assertEquals(listOf(BuildConfig.APPLICATION_ID to "Me", "p.off" to "Off"), state.autostartOff("Me"))
         assertTrue(GuardUiState(selfAutostart = S.UNKNOWN).autostartOff("Me").isEmpty())
     }

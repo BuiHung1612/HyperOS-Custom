@@ -18,6 +18,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -68,14 +69,9 @@ class MainActivity : ComponentActivity() {
                     onQuickProtect = ::quickProtect,
                     onToggleProtection = ::toggleProtection,
                     onToggleNotification = ::toggleNotification,
-                    onRepair = { runAction(after = {
-                        if (SettingsGuard.isProtectionEnabled(this)) startProtectionService()
-                    }) {
-                        val result = SettingsGuard.repair(this@MainActivity)
-                        if (result.changed) FcmReconnect.kick(this@MainActivity)
-                        result.message
-                    } },
-                    onSelectProviders = { saveConfig(guard.key, it.joinToString(",")) },
+                    onRepair = ::requestManualCheck,
+                    onSelectProviders = { packages -> updateConfig { it.copy(pushProviders = packages) } },
+                    onSelectProtected = { packages -> updateConfig { it.copy(protectedApps = packages) } },
                     onSaveConfig = ::saveConfig,
                     onPermission = ::openWriteSettings,
                     onTargetSettings = { HyperOsSettings.openAppPermissionEditor(this, it) },
@@ -97,7 +93,7 @@ class MainActivity : ComponentActivity() {
                     onAppSettings = { HyperOsSettings.openAppPermissionEditor(this, it) },
                     onExportProtected = { exportLauncher.launch("protected-apps.json") },
                     onImportProtected = { importLauncher.launch(arrayOf("*/*")) },
-                    onAddProtected = { saveConfig(guard.key, guard.required + "," + it) },
+                    onAddProtected = { pkg -> updateConfig { it.copy(protectedApps = it.protectedApps + pkg) } },
                     onExportReport = ::shareReport,
                     onAppearance = { ThemeHelper.setMode(this, it); themeMode = it; applyBars() },
                 )
@@ -159,12 +155,7 @@ class MainActivity : ComponentActivity() {
             pendingQuickProtect = true; openWriteSettings(); return
         }
         SettingsGuard.setProtectionEnabled(this, true)
-        startProtectionService()
-        runAction {
-            val result = SettingsGuard.repair(this@MainActivity)
-            if (result.changed) FcmReconnect.kick(this@MainActivity)
-            result.message
-        }
+        requestManualCheck()
         if (SettingsGuard.usePersistentNotification(this) && !GuardService.canShowPersistentNotification(this))
             openNotificationSettings()
     }
@@ -173,7 +164,10 @@ class MainActivity : ComponentActivity() {
             message = getString(R.string.permission_missing); openWriteSettings(); return
         }
         SettingsGuard.setProtectionEnabled(this, enabled)
-        if (enabled) startProtectionService() else stopService(Intent(this, GuardService::class.java))
+        if (enabled) startProtectionService() else {
+            stopService(Intent(this, GuardService::class.java))
+            AutostartAlert.clear(this)
+        }
         lifecycleScope.launch { refresh() }
         if (enabled && SettingsGuard.usePersistentNotification(this) && !GuardService.canShowPersistentNotification(this))
             openNotificationSettings()
@@ -196,27 +190,43 @@ class MainActivity : ComponentActivity() {
         try { startActivity(Intent.createChooser(send, getString(R.string.ui_export_report))) }
         catch (e: RuntimeException) { message = getString(R.string.ui_action_failed, e.javaClass.simpleName) }
     }
-    private fun saveConfig(key: String, required: String) {
+    private fun saveConfig(key: String, providers: String, apps: String) {
+        updateConfig {
+            GuardConfig(key, SettingsGuard.parseItems(providers), SettingsGuard.parseItems(apps))
+        }
+    }
+
+    private fun updateConfig(transform: (GuardConfig) -> GuardConfig) {
         runAction(after = { if (SettingsGuard.isProtectionEnabled(this)) startProtectionService() }) {
-            SettingsGuard.saveConfig(this, key, required); getString(R.string.saved)
+            getString(if (SettingsGuard.updateConfig(this, transform)) R.string.saved else R.string.invalid_package)
         }
     }
 
     private fun startProtectionService() {
-        try {
-            val service = Intent(this, GuardService::class.java)
-            if (SettingsGuard.usePersistentNotification(this) && Build.VERSION.SDK_INT >= 26 &&
-                (!GuardService.isRunning || !GuardService.isForegroundRunning)) {
-                GuardService.ensureNotificationChannel(this); startForegroundService(service)
-            } else startService(service)
-        } catch (e: RuntimeException) {
-            val error = getString(R.string.service_start_failed, e.javaClass.simpleName)
-            SettingsGuard.prefs(this).edit().putString(SettingsGuard.LAST_ERROR, error)
-                .putLong(SettingsGuard.LAST_ERROR_TIME, System.currentTimeMillis())
-                .putBoolean(SettingsGuard.LAST_CHECK_OK, false).apply()
-            message = error
+        GuardService.request(this)?.let { message = it }
+    }
+
+    private fun requestManualCheck() {
+        if (busy) return
+        lifecycleScope.launch {
+            busy = true
+            try {
+                // Subscribe before starting the service so a quick read-only check cannot outrun the UI.
+                val result = async(start = CoroutineStart.UNDISPATCHED) {
+                    withTimeoutOrNull(30_000L) { GuardService.manualResult.first() }
+                }
+                val error = GuardService.request(this@MainActivity, manual = true)
+                message = if (error == null) result.await() ?: getString(R.string.ui_check_pending) else {
+                    result.cancel()
+                    error
+                }
+                refresh()
+            } catch (e: CancellationException) { throw e }
+            catch (e: RuntimeException) { message = getString(R.string.ui_action_failed, e.javaClass.simpleName) }
+            finally { busy = false }
         }
     }
+
     private fun scan() {
         if (scanning) return
         lifecycleScope.launch {
@@ -283,9 +293,10 @@ class MainActivity : ComponentActivity() {
         } catch (e: RuntimeException) { message = getString(R.string.ui_action_failed, e.javaClass.simpleName) }
     }
     private fun openDiagnostics() {
-        if (SettingsGuard.GMS !in SettingsGuard.getConfiguredRequiredItems(this)) {
+        val providers = SettingsGuard.config(this).pushProviders
+        if (SettingsGuard.GMS !in providers) {
             message = getString(R.string.reconnect_unverified)
-            HyperOsSettings.openAppPermissionEditor(this, SettingsGuard.getConfiguredRequiredItems(this).first())
+            providers.firstOrNull()?.let { HyperOsSettings.openAppPermissionEditor(this, it) }
             return
         }
         val names = mutableSetOf("com.google.android.gms.gcm.GcmDiagnostics",

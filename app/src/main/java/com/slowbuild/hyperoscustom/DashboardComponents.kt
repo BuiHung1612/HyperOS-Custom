@@ -3,6 +3,8 @@ package com.slowbuild.hyperoscustom
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -117,7 +119,7 @@ import java.util.Date
         }
     }, confirmButton = {}, dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) } })
 }
-@Composable internal fun ProviderRow(p: Provider, onOpen: (String) -> Unit) {
+@Composable internal fun ProviderRow(p: GuardedApp, onOpen: (String) -> Unit) {
     ActionRow(p.name, p.packageName, { onOpen(p.packageName) }, "provider_${p.packageName}", trailing = {
         StatusPill(if (p.installed) statusText(p.autostart) else stringResource(R.string.ui_not_installed),
             p.installed && p.autostart == AutostartStatusReader.Status.ENABLED)
@@ -127,15 +129,21 @@ import java.util.Date
     allowEmpty: Boolean, showSearch: Boolean, extra: (@Composable () -> Unit)? = null, onDismiss: () -> Unit, onSave: (Set<String>) -> Unit) {
     var selected by rememberSaveable { mutableStateOf(initial.toList()) }
     var query by rememberSaveable { mutableStateOf("") }
+    val selectedPackages = remember(selected) { selected.toHashSet() }
+    val filtered = remember(choices, query) {
+        choices.withIndex().filter { (_, choice) ->
+            query.isBlank() || choice.first.contains(query, true) || choice.second.contains(query, true)
+        }
+    }
     val maxList = (LocalConfiguration.current.screenHeightDp * 0.5f).dp
     AlertDialog(onDismissRequest = onDismiss, title = { Text(title) }, text = { Column {
         if (showSearch) OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().testTag("choice_search"), singleLine = true,
             placeholder = { Text(stringResource(android.R.string.search_go)) })
         extra?.invoke()
-        Column(Modifier.heightIn(max = maxList).verticalScroll(rememberScrollState())) {
-            choices.forEachIndexed { index, (pkg, label) ->
-                if (query.isNotBlank() && !label.contains(query, true) && !pkg.contains(query, true)) return@forEachIndexed
-                val on = pkg in selected
+        LazyColumn(Modifier.heightIn(max = maxList)) {
+            items(filtered, key = { it.value.first }) { (index, choice) ->
+                val (pkg, label) = choice
+                val on = pkg in selectedPackages
                 Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable { selected = if (on) selected - pkg else selected + pkg }
                     .testTag("choice_$index"), verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(on, null)
@@ -151,16 +159,18 @@ import java.util.Date
         modifier = Modifier.testTag("choice_save")) { Text(stringResource(R.string.ui_save)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) } })
 }
-@Composable internal fun AdvancedDialog(state: GuardUiState, onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
+@Composable internal fun AdvancedDialog(state: GuardUiState, onDismiss: () -> Unit, onSave: (String, String, String) -> Unit) {
     var key by rememberSaveable { mutableStateOf(state.key) }
-    var item by rememberSaveable { mutableStateOf(state.required) }
+    var providers by rememberSaveable { mutableStateOf(state.providers.joinToString(",") { it.packageName }) }
+    var apps by rememberSaveable { mutableStateOf(state.protectedApps.joinToString(",") { it.packageName }) }
     AlertDialog(onDismissRequest = onDismiss, title = { Text(stringResource(R.string.advanced_title)) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             OutlinedTextField(key, { key = it }, label = { Text(stringResource(R.string.label_key)) }, singleLine = true)
-            OutlinedTextField(item, { item = it }, label = { Text(stringResource(R.string.label_item)) }, singleLine = true)
+            OutlinedTextField(providers, { providers = it }, label = { Text(stringResource(R.string.ui_push_provider_packages)) }, singleLine = true)
+            OutlinedTextField(apps, { apps = it }, label = { Text(stringResource(R.string.ui_protected_app_packages)) }, singleLine = true)
             Text(stringResource(R.string.ui_advanced_summary), style = MaterialTheme.typography.bodySmall)
         }
-    }, confirmButton = { TextButton(onClick = { onSave(key, item) }) { Text(stringResource(R.string.save_configuration)) } },
+    }, confirmButton = { TextButton(onClick = { onSave(key, providers, apps) }) { Text(stringResource(R.string.save_configuration)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) } })
 }
 @Composable internal fun statusText(status: AutostartStatusReader.Status) = stringResource(when (status) {

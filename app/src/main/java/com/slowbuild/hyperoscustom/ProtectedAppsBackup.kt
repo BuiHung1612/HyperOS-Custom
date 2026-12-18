@@ -6,7 +6,7 @@ import android.net.Uri
 /** Storage Access Framework import/export of the Protected apps list; blocking, call off the main thread. */
 internal object ProtectedAppsBackup {
     fun export(context: Context, uri: Uri): String = try {
-        val apps = SettingsGuard.getConfiguredRequiredItems(context).filter { it !in SettingsGuard.KNOWN_PROVIDERS }
+        val apps = SettingsGuard.config(context).protectedApps
         context.contentResolver.openOutputStream(uri)!!.use { it.write(ProtectedAppsJson.export(apps).toByteArray()) }
         context.getString(R.string.ui_export_done, apps.size)
     } catch (e: Exception) { context.getString(R.string.ui_action_failed, e.javaClass.simpleName) }
@@ -15,9 +15,13 @@ internal object ProtectedAppsBackup {
         val bytes = context.contentResolver.openInputStream(uri)!!.use { it.readNBytesCompat(ProtectedAppsJson.MAX_BYTES + 1) }
         val apps = if (bytes.size > ProtectedAppsJson.MAX_BYTES) null else ProtectedAppsJson.parse(String(bytes))
         if (apps == null) context.getString(R.string.ui_import_invalid) else {
-            val items = SettingsGuard.getConfiguredRequiredItems(context)
-            SettingsGuard.saveConfig(context, SettingsGuard.getConfiguredKey(context), (items + apps).joinToString(","))
-            context.getString(R.string.ui_import_done, (apps.toSet() - items).size)
+            var added = 0
+            val saved = SettingsGuard.updateConfig(context) { current ->
+                val others = apps.toSet() - current.pushProviders - context.packageName
+                added = (others - current.protectedApps).size
+                current.copy(protectedApps = current.protectedApps + others)
+            }
+            if (saved) context.getString(R.string.ui_import_done, added) else context.getString(R.string.ui_import_invalid)
         }
     } catch (e: Exception) { context.getString(R.string.ui_action_failed, e.javaClass.simpleName) }
     private fun java.io.InputStream.readNBytesCompat(max: Int): ByteArray {

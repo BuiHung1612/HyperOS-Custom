@@ -12,24 +12,50 @@ import android.net.Uri
 import android.os.*
 import android.provider.Settings
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.flow.collectLatest
 
 class GuardService : Service() {
     companion object {
         private const val CHANNEL_ID = "hyperos_custom_guard"
         private const val NOTIFICATION_ID = 426
+        private const val ACTION_CHECK = "com.slowbuild.hyperoscustom.CHECK_NOW"
+        private const val EXPECTS_FOREGROUND = "expects_foreground"
         private const val FALLBACK_INTERVAL_MS = 30L * 60 * 1000
-        private const val SCREEN_ON_POLL_MS = 5_000L
+        private const val SCREEN_ON_POLL_MS = 30_000L
+        private const val SETTINGS_POLL_MS = 5_000L
+        private const val SETTINGS_WATCH_MS = 120_000L
         internal data class RuntimeState(val running: Boolean = false, val foreground: Boolean = false,
             val observerError: String? = null)
         private val mutableRuntime = MutableStateFlow(RuntimeState())
         internal val runtime = mutableRuntime.asStateFlow()
+        private val mutableManualResult = MutableSharedFlow<String>(extraBufferCapacity = 1)
+        internal val manualResult = mutableManualResult.asSharedFlow()
+        private val watchSettingsUntil = MutableStateFlow(0L)
         val isRunning get() = runtime.value.running
         val isForegroundRunning get() = runtime.value.foreground
         val observerError get() = runtime.value.observerError
+
+        /** A bounded fast-poll window; leaving the screen off still cancels all Autostart polling. */
+        internal fun watchAutostartSettings() {
+            watchSettingsUntil.value = SystemClock.elapsedRealtime() + SETTINGS_WATCH_MS
+        }
+
+        /** All starts and manual repairs use the same service queue. Returns a start error, if any. */
+        internal fun request(context: Context, manual: Boolean = false): String? = try {
+            val foreground = Build.VERSION.SDK_INT >= 26 && SettingsGuard.isProtectionEnabled(context) &&
+                SettingsGuard.usePersistentNotification(context) && !isForegroundRunning
+            val intent = Intent(context, GuardService::class.java).putExtra(EXPECTS_FOREGROUND, foreground)
+            if (manual) intent.action = ACTION_CHECK
+            if (Build.VERSION.SDK_INT >= 26 && foreground) {
+                ensureNotificationChannel(context)
+                context.startForegroundService(intent)
+            } else context.startService(intent)
+            null
+        } catch (e: RuntimeException) { SettingsGuard.recordServiceFailure(context, e) }
 
         fun ensureNotificationChannel(context: Context) {
             if (Build.VERSION.SDK_INT < 26) return
@@ -50,101 +76,152 @@ class GuardService : Service() {
         }
     }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val checkMutex = Mutex()
+    private val requests = GuardCheckRequests()
+    private var latestStartId = 0
+    private var manualInFlight = false
     private var fallbackJob: Job? = null
-    private var requestedCheck: Job? = null
+    private var observerDebounce: Job? = null
     private var screenPollJob: Job? = null
-    private var lastOff: Set<String>? = null
     private var screenReceiver: BroadcastReceiver? = null
     private var observer: ContentObserver? = null
     private var observedKey: String? = null
-    private var notificationText: String? = null
-    private var warningPackage: String? = null
-    private var notifiedState: Triple<String?, String?, Boolean>? = null
+    private var lastRepairFailure: String? = null
+    private var notifiedState: Triple<String, String, Boolean>? = null
 
-    override fun onCreate() { super.onCreate(); mutableRuntime.value = RuntimeState(running = true) }
+    override fun onCreate() {
+        super.onCreate()
+        scope.launch { requests.consume(::checkProtection) }
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (!SettingsGuard.isProtectionEnabled(this)) { stopSelf(); return START_NOT_STICKY }
-        applyExecutionMode()
-        registerObserver()
-        requestCheck(0)
-        registerScreenWatch()
-        if (fallbackJob == null) fallbackJob = scope.launch {
-            runFallbackLoop(FALLBACK_INTERVAL_MS) { registerObserver(); checkProtection() }
+        latestStartId = startId
+        val enabled = SettingsGuard.isProtectionEnabled(this)
+        val manual = intent?.action == ACTION_CHECK
+        try {
+            val keepForeground = enabled && SettingsGuard.usePersistentNotification(this)
+            // Fulfil a foreground start even if the user switched it off before this intent arrived.
+            if (keepForeground || intent?.getBooleanExtra(EXPECTS_FOREGROUND, false) == true) applyExecutionMode(true)
+            if (!keepForeground) applyExecutionMode(false)
+            if (!enabled) {
+                mutableRuntime.value = RuntimeState()
+                if (manual) requests.request(manual = true)
+                else if (!manualInFlight && !requests.hasPendingManual) stopSelf(startId)
+                return START_NOT_STICKY
+            }
+            registerObserver()
+            registerScreenWatch()
+            mutableRuntime.value = runtime.value.copy(running = true)
+            if (fallbackJob == null) fallbackJob = scope.launch {
+                runFallbackLoop(FALLBACK_INTERVAL_MS) { requests.request() }
+            }
+            requests.request(manual = manual)
+            return START_STICKY
+        } catch (e: RuntimeException) {
+            val message = SettingsGuard.recordServiceFailure(this, e)
+            if (manual) mutableManualResult.tryEmit(message)
+            mutableRuntime.value = RuntimeState()
+            stopSelf(startId)
+            return START_NOT_STICKY
         }
-        return START_STICKY
     }
-    private fun requestCheck(delayMs: Long) {
-        requestedCheck?.cancel()
-        requestedCheck = scope.launch { delay(delayMs); checkProtection() }
-    }
-    private fun offPackages(): Set<String> {
-        fun off(status: AutostartStatusReader.Status) = status == AutostartStatusReader.Status.DISABLED ||
-            status == AutostartStatusReader.Status.PARTIAL
-        return (SettingsGuard.getConfiguredRequiredItems(this) + packageName)
-            .filter { off(AutostartStatusReader.check(this, it)) }.toSet()
-    }
-    /** Autostart has no change callback: while the screen is on (the user is in Settings), read it every few seconds and run a full check when it changes. ponytail: no polling while the screen is off. */
+
     private fun startScreenPoll() {
         if (screenPollJob?.isActive == true) return
         screenPollJob = scope.launch {
-            runFallbackLoop(SCREEN_ON_POLL_MS) {
-                if ((getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked) return@runFallbackLoop
-                val off = withContext(Dispatchers.IO) { offPackages() }
-                // own job (requestCheck), so turning the screen off cannot cancel a half-done check; lastOff set first so a slow check is not requested twice
-                if (off != lastOff) { lastOff = off; requestCheck(0) }
+            watchSettingsUntil.collectLatest { until ->
+                while (isActive) {
+                    delay(if (SystemClock.elapsedRealtime() < until) SETTINGS_POLL_MS else SCREEN_ON_POLL_MS)
+                    if (getSystemService(PowerManager::class.java)?.isInteractive != true) continue
+                    if (getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true) continue
+                    requests.request(repair = false)
+                }
             }
         }
     }
+
     private fun registerScreenWatch() {
         if (screenReceiver == null) {
             val receiver = object : BroadcastReceiver() {
                 override fun onReceive(context: Context?, intent: Intent?) {
-                    if (intent?.action == Intent.ACTION_SCREEN_ON) { requestCheck(0); startScreenPoll() }
-                    else { screenPollJob?.cancel(); screenPollJob = null }
+                    when (intent?.action) {
+                        Intent.ACTION_SCREEN_ON -> { requests.request(); startScreenPoll() }
+                        Intent.ACTION_SCREEN_OFF -> { screenPollJob?.cancel(); screenPollJob = null }
+                    }
                 }
             }
             registerReceiver(receiver, IntentFilter().apply { addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF) })
             screenReceiver = receiver
         }
-        if ((getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive) startScreenPoll()
+        if (getSystemService(PowerManager::class.java)?.isInteractive == true) startScreenPoll()
     }
-    private suspend fun checkProtection() = checkMutex.withLock {
-        val result = withContext(Dispatchers.IO) {
-            val repair = SettingsGuard.repair(this@GuardService)
-            if (repair.changed) FcmReconnect.kick(this@GuardService)
-            val targets = SettingsGuard.getConfiguredRequiredItems(this@GuardService).associateWith {
-                AutostartStatusReader.check(this@GuardService, it) }
-            Triple(repair, targets, AutostartStatusReader.check(this@GuardService, packageName))
+
+    private data class AutostartSnapshot(val providers: Set<String>, val statuses: Map<String, AutostartStatusReader.Status>)
+    private fun readAutostart(): AutostartSnapshot {
+        val config = SettingsGuard.config(this)
+        val targets = linkedSetOf(packageName).apply { addAll(config.packages) }
+        return AutostartSnapshot(config.pushProviders, targets.associateWith { AutostartStatusReader.check(this, it) })
+    }
+
+    private suspend fun checkProtection(request: GuardCheckRequests.Request) {
+        manualInFlight = request.manual
+        try {
+            if (!SettingsGuard.isProtectionEnabled(this) && !request.manual) return
+            if (request.repair && SettingsGuard.isProtectionEnabled(this)) registerObserver()
+            val (repair, snapshot) = withContext(Dispatchers.IO) {
+                val runningCheck = currentCoroutineContext()
+                fun stillRequested() = runningCheck.isActive &&
+                    (request.manual || SettingsGuard.isProtectionEnabled(this@GuardService))
+                val repair = if (request.repair && stillRequested())
+                    SettingsGuard.repair(this@GuardService, ::stillRequested) else null
+                if (repair?.changed == true && stillRequested()) FcmReconnect.kick(this@GuardService)
+                repair to if (SettingsGuard.isProtectionEnabled(this@GuardService)) readAutostart() else null
+            }
+            if (request.manual && repair != null) mutableManualResult.tryEmit(repair.message)
+            if (!SettingsGuard.isProtectionEnabled(this) || snapshot == null) return
+            if (repair != null) lastRepairFailure = repair.message.takeUnless { repair.success }
+            updateAutostart(snapshot)
+        } catch (e: RuntimeException) {
+            if (e is CancellationException) throw e
+            val message = getString(R.string.ui_action_failed, e.javaClass.simpleName)
+            if (request.manual) mutableManualResult.tryEmit(message)
+        } finally {
+            manualInFlight = false
+            if (!SettingsGuard.isProtectionEnabled(this) && !requests.hasPendingManual) stopSelfResult(latestStartId)
         }
-        val (repair, targets, selfStatus) = result
-        fun off(status: AutostartStatusReader.Status) = status == AutostartStatusReader.Status.DISABLED ||
-            status == AutostartStatusReader.Status.PARTIAL
-        val offNow = (targets + (packageName to selfStatus)).filterValues(::off).keys
-        lastOff = offNow
-        AutostartAlert.update(this, offNow)
-        warningPackage = when { off(selfStatus) -> packageName; else -> targets.entries.firstOrNull { off(it.value) }?.key }
-        notificationText = when {
-            !repair.success -> repair.message
-            observerError != null -> observerError
-            warningPackage != null -> getString(R.string.autostart_warning, warningPackage)
-            selfStatus == AutostartStatusReader.Status.UNKNOWN || targets.values.any { it == AutostartStatusReader.Status.UNKNOWN } ->
-                getString(R.string.autostart_unverified)
+    }
+
+    private fun updateAutostart(snapshot: AutostartSnapshot) {
+        AutostartAlert.update(this, snapshot.statuses)
+        val warning = snapshot.statuses.entries.firstOrNull { it.value.isOff }?.key
+        val text = when {
+            lastRepairFailure != null -> lastRepairFailure.orEmpty()
+            observerError != null -> observerError.orEmpty()
+            warning != null -> getString(R.string.autostart_warning, warning)
+            snapshot.providers.isEmpty() -> getString(R.string.ui_no_push_provider)
+            snapshot.statuses.any { (pkg, status) ->
+                (pkg == packageName || pkg in snapshot.providers) && status == AutostartStatusReader.Status.UNKNOWN
+            } -> getString(R.string.autostart_unverified)
             else -> getString(R.string.notification_active)
         }
-        val nextNotification = Triple(notificationText, warningPackage, canShowPersistentNotification(this))
-        if (isForegroundRunning && nextNotification != notifiedState) {
-            notifiedState = nextNotification
-            (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
-                .notify(NOTIFICATION_ID, buildNotification(notificationText.orEmpty()))
+        val target = warning ?: snapshot.providers.firstOrNull() ?: packageName
+        if (!isForegroundRunning) return
+        val next = Triple(text, target, canShowPersistentNotification(this))
+        if (next != notifiedState) {
+            getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, buildNotification(text, target))
+            notifiedState = next
         }
     }
+
     private fun registerObserver() {
         val key = SettingsGuard.getConfiguredKey(this)
         if (observer != null && key == observedKey) return
         observer?.let { try { contentResolver.unregisterContentObserver(it) } catch (_: RuntimeException) {} }
         val next = object : ContentObserver(Handler(Looper.getMainLooper())) {
-            override fun onChange(selfChange: Boolean, uri: Uri?) { requestCheck(400) }
+            override fun onChange(selfChange: Boolean, uri: Uri?) {
+                // Cancel only the debounce, never a repair already executing on the worker.
+                observerDebounce?.cancel()
+                observerDebounce = scope.launch { delay(400); requests.request() }
+            }
         }
         try {
             contentResolver.registerContentObserver(Settings.System.getUriFor(key), false, next)
@@ -155,22 +232,23 @@ class GuardService : Service() {
             mutableRuntime.value = runtime.value.copy(observerError = getString(R.string.observer_failed))
         }
     }
-    private fun applyExecutionMode() {
-        if (SettingsGuard.usePersistentNotification(this) && !isForegroundRunning) {
+    private fun applyExecutionMode(foreground: Boolean) {
+        if (foreground && !isForegroundRunning) {
             ensureNotificationChannel(this)
-            startForeground(NOTIFICATION_ID, buildNotification(notificationText ?: getString(R.string.check_pending)))
+            val target = SettingsGuard.config(this).pushProviders.firstOrNull() ?: packageName
+            startForeground(NOTIFICATION_ID, buildNotification(getString(R.string.check_pending), target))
             mutableRuntime.value = runtime.value.copy(foreground = true)
             notifiedState = null
-        } else if (!SettingsGuard.usePersistentNotification(this) && isForegroundRunning) {
+        } else if (!foreground && isForegroundRunning) {
             @Suppress("DEPRECATION") stopForeground(true)
             mutableRuntime.value = runtime.value.copy(foreground = false)
         }
     }
-    private fun buildNotification(text: String): Notification {
+
+    private fun buildNotification(text: String, target: String): Notification {
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val settingsIntent = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("open_target_settings",
-            warningPackage ?: SettingsGuard.getConfiguredRequiredItems(this).first())
+        val settingsIntent = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("open_target_settings", target)
         val settings = PendingIntent.getActivity(this, 1, settingsIntent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         @Suppress("DEPRECATION") val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL_ID)
@@ -185,6 +263,7 @@ class GuardService : Service() {
     override fun onDestroy() {
         mutableRuntime.value = RuntimeState()
         scope.cancel()
+        if (!SettingsGuard.isProtectionEnabled(this)) AutostartAlert.clear(this)
         screenReceiver?.let { try { unregisterReceiver(it) } catch (_: RuntimeException) {} }
         observer?.let { try { contentResolver.unregisterContentObserver(it) } catch (_: RuntimeException) {} }
         super.onDestroy()

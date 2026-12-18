@@ -1,6 +1,6 @@
 # HyperOS Custom
 
-A HyperOS utility by **HUNGBUI / Slowbuild**. Written in **Kotlin** with **Jetpack Compose / Material 3**. Package: `com.slowbuild.hyperoscustom`; version `1.0.5`. The interface is English only.
+A HyperOS utility by **HUNGBUI / Slowbuild**. Written in **Kotlin** with **Jetpack Compose / Material 3**. Package: `com.slowbuild.hyperoscustom`; version `1.0.6`. The interface is English only.
 
 <img src="docs/app-icon.png" width="128" alt="HyperOS Custom icon" />
 
@@ -8,14 +8,14 @@ The home screen shows a status card with **Enable protection / Check & repair**,
 
 ## Notification protection
 
-- **Push service**: choose one or more push services: Google Play services (`com.google.android.gms`) and ReVanced microG (`app.revanced.android.gms`). Custom packages live in the advanced configuration.
+- **Push service**: choose one or more push services: Google Play services (`com.google.android.gms`) and ReVanced microG (`app.revanced.android.gms`). Custom push providers can be selected explicitly in Advanced options. On upgrade, known providers keep their role; other existing entries stay protected until explicitly selected as push providers.
 - **Protected apps**: add other apps that must stay out of background restrictions (messaging apps, CarWith, and so on). The dialog has a search box. By default it lists only apps that receive FCM push; turn on **Show all apps** to list every app with a launcher icon. The configuration is stored as a comma-separated package list.
-- It only edits a list that is **readable and non-empty**: it keeps the existing packages and adds the providers and HyperOS Custom itself in a single write, avoiding duplicates. It never restores an old backup and never adds WeChat or Play Store on its own. Any format other than a comma-separated package list is reported as incompatible and is not written.
+- It only edits a list that is **readable and non-empty**: it keeps the existing packages and adds configured push providers, other protected apps and HyperOS Custom itself without duplicates. It re-reads before writing to reduce the chance of losing concurrent changes; this is not an atomic update. It never restores an old backup and never adds WeChat or Play Store on its own. Any format other than a comma-separated package list is reported as incompatible and is not written.
 - A missing key, an empty list, an unrecognised format, a read error and a write error are reported separately. A missing key is not enough to conclude the ROM is unsupported: check compatibility before changing anything by hand.
 - After a write it reads the value back and only reports success when the packages to protect and the original packages are still there.
 - Configuration, service state and Autostart of the guard and the providers are told apart. The last check, last successful check, last successful repair and last error (with the time it happened) are saved; the error history is not cleared when a later run recovers.
-- "Monitoring verified" requires the service to be running, write permission, the whitelist, a successful check and Autostart of both apps reading as Enabled. It does **not** prove that notifications arrive end to end.
-- **Autostart alert**: while protection is on, the guard posts a high-priority notification (its own channel) when Autostart for the guard or a protected push service turns off. It fires once per change to the worse state, not on every check, and tapping it opens App info of that package. The home card also shows an **Open Autostart switch** button for every app whose Autostart reads as off (Unknown is never treated as off).
+- "Monitoring verified" requires a running service, write permission, a successful whitelist check, and at least one selected push provider, with the guard and selected providers verified. Other protected apps have their own warnings. It does **not** prove that notifications arrive end to end.
+- **Autostart alert**: while protection is on, the guard posts a high-priority notification (its own channel) when Autostart for the guard or a configured package turns off. It does not count an alert blocked by notification settings as delivered. When some apps recover, the alert silently updates and still opens a package needing attention. The home card also shows an **Open Autostart switch** button for every app whose Autostart reads as off (Unknown is never treated as off).
 - The Autostart button opens **App info of the exact package**. On a K70 Pro / HyperOS 3 that page has the Autostart switch; the Permissions page does not.
 
 ## Shortcuts, backup and reports
@@ -31,7 +31,7 @@ The service watches **one key** with a ContentObserver. The fallback check every
 
 The UI updates on preference and lifecycle changes and service state; there is no polling loop every few seconds. When the UI is hidden the collection loop stops. Release builds use R8 and resource shrinking.
 
-Autostart changes have no public API to observe: while the screen is on the service reads the Autostart state every 5 seconds (no polling while the screen is off) and raises the alert within seconds of a change; otherwise they are noticed when you return to the app, on a manual check, on a whitelist event, or on the fallback schedule, so the warning can be more than 30 minutes late while the phone sleeps. The persistent notification shows service errors and warnings; a background-only service has no such warning and is easier for the ROM to stop.
+Autostart has no verified public change callback on HyperOS. The guard checks about every 30 seconds while the screen is on and unlocked, or every 5 seconds for two minutes after opening App info for a monitored package. It does not poll while the screen is off, so warnings can arrive after wake. Boot monitoring is requested after unlock when enabled; before-unlock operation is not supported. The persistent notification shows service errors and warnings; a background-only service has no such warning and is easier for the ROM to stop.
 
 The app does not turn Autostart on: the Modify system settings permission is not enough to change that switch, so you switch it on yourself in App info. HyperOS can still stop the app or optimise its auto-start permission. The heartbeat reconnect is only sent to GMS/GSF when the GMS provider is selected; with ReVanced or any other package the app reports it as unverified and sends nothing to a Google replacement.
 
@@ -62,7 +62,7 @@ ADB_COMMAND=/path/to/adb tools/test_device.sh '<device-serial>'
 
 Do not run it alongside another screen-reading or instrumentation session, and do not touch the phone while the tests run. HyperOS may ask you to confirm opening the test Activity from the background. The UI tests use a separate debug-only Activity with empty callbacks so they do not change the real protection configuration. The suite covers the whitelist and health logic, UI interaction, and layout at 6 widths with 130% font size. Building and testing do not replace checking push delivery, deep sleep or durability after a reboot on a real phone.
 
-Debug APK: `app/build/outputs/apk/debug/app-debug.apk`. A release build without a signing key is **unsigned**. CI runs the unit tests, builds, lints and uploads the APK and reports; it does not boot an emulator or publish Releases. UI tests have to run on a connected device.
+Debug APK: `app/build/outputs/apk/debug/app-debug.apk`. A release build without a signing key is **unsigned**. Build CI runs the unit tests, builds, lints and uploads the APK and reports. The separate Release workflow runs on a matching version tag and publishes a signed APK and checksum. CI does not boot an emulator; UI tests have to run on a connected device.
 
 To sign your own release, create a new key and keep it fixed. Environment variables: `HYPEROS_CUSTOM_KEYSTORE_FILE`, `HYPEROS_CUSTOM_KEYSTORE_PASSWORD`, `HYPEROS_CUSTOM_KEY_ALIAS`, `HYPEROS_CUSTOM_KEY_PASSWORD` (defaults to the store password). CI uses the secrets `SIGNING_KEYSTORE_BASE64`, `SIGNING_KEYSTORE_PASSWORD`, `SIGNING_KEY_ALIAS` and `SIGNING_KEY_PASSWORD`.
 

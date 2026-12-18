@@ -8,6 +8,10 @@ import android.provider.Settings
 
 internal object HyperOsSettings {
     fun openAppPermissionEditor(context: Context, packageName: String): Boolean {
+        if (SettingsGuard.isProtectionEnabled(context) &&
+            (packageName == context.packageName || packageName in SettingsGuard.getConfiguredRequiredItems(context))) {
+            GuardService.watchAutostartSettings()
+        }
         // HyperOS 3 exposes the per-app Autostart switch on App info, not Permissions.
         if (openDetails(context, packageName)) return true
         for (activity in listOf("com.miui.permcenter.permissions.PermissionsEditorActivity",

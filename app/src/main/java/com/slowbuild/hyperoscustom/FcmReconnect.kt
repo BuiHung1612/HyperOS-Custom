@@ -6,7 +6,7 @@ import android.content.Intent
 internal object FcmReconnect {
     /** No verified reconnect contract for ReVanced microG; never silently target Google instead. */
     fun kick(context: Context): Boolean {
-        if (SettingsGuard.GMS !in SettingsGuard.getConfiguredRequiredItems(context)) return false
+        if (SettingsGuard.GMS !in SettingsGuard.config(context).pushProviders) return false
         var requested = false
         for (target in listOf(SettingsGuard.GMS, "com.google.android.gsf")) {
             try {

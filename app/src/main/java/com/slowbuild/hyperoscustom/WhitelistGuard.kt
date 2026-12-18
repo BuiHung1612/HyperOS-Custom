@@ -9,7 +9,7 @@ internal object WhitelistGuard {
     }
     enum class State {
         PRESENT, REPAIRED, MISSING, EMPTY, UNSUPPORTED_FORMAT, READ_FAILED, PERMISSION_DENIED,
-        WRITE_REJECTED, WRITE_FAILED, VERIFY_FAILED, INVALID_PACKAGE
+        WRITE_REJECTED, WRITE_FAILED, VERIFY_FAILED, INVALID_PACKAGE, CHANGED_EXTERNALLY
     }
     data class Outcome(val state: State, val value: String?) {
         val success get() = state == State.PRESENT || state == State.REPAIRED
@@ -28,7 +28,18 @@ internal object WhitelistGuard {
         if (packages.containsAll(required)) return Outcome(State.PRESENT, current)
         try {
             if (!store.canWrite()) return Outcome(State.PERMISSION_DENIED, current)
-            packages.addAll(required)
+        } catch (_: RuntimeException) { return Outcome(State.WRITE_FAILED, current) }
+        val beforeWrite = try { store.read() } catch (_: RuntimeException) {
+            return Outcome(State.READ_FAILED, null)
+        }
+        // Settings.System has no atomic compare-and-set for this key. Narrow the race window
+        // and let the observer (or the next check) retry instead of writing a known-stale list.
+        if (beforeWrite != current) {
+            return if (hasValidFormat(beforeWrite) && parse(beforeWrite).containsAll(required))
+                Outcome(State.PRESENT, beforeWrite) else Outcome(State.CHANGED_EXTERNALLY, beforeWrite)
+        }
+        packages.addAll(required)
+        try {
             if (!store.write(packages.joinToString(","))) return Outcome(State.WRITE_REJECTED, current)
         } catch (_: RuntimeException) { return Outcome(State.WRITE_FAILED, current) }
         return try {
