@@ -1,6 +1,6 @@
 # HyperOS Custom
 
-A HyperOS utility by **HUNGBUI / Slowbuild**. Written in **Kotlin** with **Jetpack Compose / Material 3**. Package: `com.slowbuild.hyperoscustom`; version `1.0.6`. The interface is English only.
+A HyperOS utility by **HUNGBUI / Slowbuild**. Written in **Kotlin** with **Jetpack Compose / Material 3**. Package: `com.slowbuild.hyperoscustom`; version `1.0.7`. The interface is English only.
 
 <img src="docs/app-icon.png" width="128" alt="HyperOS Custom icon" />
 
@@ -35,7 +35,7 @@ Autostart has no verified public change callback on HyperOS. The guard checks ab
 
 The app does not turn Autostart on: the Modify system settings permission is not enough to change that switch, so you switch it on yourself in App info. HyperOS can still stop the app or optimise its auto-start permission. The heartbeat reconnect is only sent to GMS/GSF when the GMS provider is selected; with ReVanced or any other package the app reports it as unverified and sends nothing to a Google replacement.
 
-The app keeps `targetSdk 22` for the platform's private Settings.System write path, with `compileSdk 35` and `minSdk 24`. Compose and Activity are pinned to a line compatible with SDK 35. Recent Android versions can refuse to install an old target; when installing a test build over ADB on Android 14+, use `adb install --bypass-low-target-sdk-block ...`. It is not distributed through Google Play.
+The app uses `targetSdk 24`, the lowest target Android 14 and 15 install directly, with `compileSdk 35` and `minSdk 24`. AOSP rejects writes to private Settings.System keys from apps targeting above 22, so automatic whitelist repair may fail; this has not been verified on a HyperOS device yet. Compose and Activity are pinned to a line compatible with SDK 35. It is not distributed through Google Play.
 
 
 ## Updates
@@ -68,7 +68,7 @@ To sign your own release, create a new key and keep it fixed. Environment variab
 
 If FCMGuard-HyperOS (a different app) is still installed, turn its service off so the two apps do not write the whitelist at the same time. Source: https://github.com/BuiHung1612/HyperOS-Custom.
 
-Manual device checklist: [docs/TESTING.md](docs/TESTING.md). targetSdk 22 risks and alternatives: [docs/TARGET_SDK.md](docs/TARGET_SDK.md).
+Manual device checklist: [docs/TESTING.md](docs/TESTING.md). targetSdk risks and alternatives: [docs/TARGET_SDK.md](docs/TARGET_SDK.md).
 
 ## License
 
