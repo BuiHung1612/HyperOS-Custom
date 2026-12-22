@@ -15,8 +15,6 @@ if [ "$("$adb_cmd" -s "$device_serial" shell getprop ro.kernel.qemu | tr -d '\r'
 fi
 ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
 install_flags=(-r -t)
-sdk_level="$("$adb_cmd" -s "$device_serial" shell getprop ro.build.version.sdk | tr -d '\r')"
-if [ "$sdk_level" -ge 34 ]; then install_flags+=(--bypass-low-target-sdk-block); fi
 "$adb_cmd" -s "$device_serial" install "${install_flags[@]}" app/build/outputs/apk/debug/app-debug.apk
 "$adb_cmd" -s "$device_serial" install "${install_flags[@]}" app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 mkdir -p app/build/reports

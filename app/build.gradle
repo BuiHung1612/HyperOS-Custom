@@ -17,10 +17,10 @@ android {
     defaultConfig {
         applicationId "com.slowbuild.hyperoscustom"
         minSdk 24
-        targetSdk 22
+        targetSdk 24
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
-        versionCode 8
-        versionName "1.0.6"
+        versionCode 9
+        versionName "1.0.7"
     }
 
     signingConfigs {
@@ -49,8 +49,9 @@ android {
     }
 
     lint {
-        // targetSdk 22 is deliberate (see README: it keeps the WRITE_SETTINGS path to
-        // Xiaomi's private whitelist key). The app is distributed outside Google Play.
+        // targetSdk 24 is the lowest target Android 14/15 will install directly. AOSP rejects
+        // private Settings.System writes above target 22; see docs/TARGET_SDK.md.
+        // The app is distributed outside Google Play.
         disable.add('ExpiredTargetSdkVersion')
     }
 
@@ -60,7 +61,7 @@ android {
     }
 }
 
-// SDK 35-compatible Compose line preserves the ROM-specific legacy target behavior.
+// SDK 35-compatible Compose line supports the low targetSdk.
 dependencies {
     implementation platform('androidx.compose:compose-bom:2025.06.01')
     implementation 'androidx.activity:activity-compose:1.10.1'
