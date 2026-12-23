@@ -63,4 +63,5 @@
     <string name="ui_next_permission">Next: allow “Modify system settings”, then tap the button.</string>
     <string name="ui_next_enable">Next: tap the button to turn protection on.</string>
     <string name="ui_next_autostart">Next: turn on Autostart for %1$s.</string>
+    <string name="ui_next_check_autostart">Next: make sure Autostart is on for %1$s. The app cannot read it on this ROM.</string>
 </resources>

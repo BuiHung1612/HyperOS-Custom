@@ -2,6 +2,7 @@ package com.slowbuild.hyperoscustom
 
 import android.app.AppOpsManager
 import android.content.Context
+import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
 
 /** Vendor AppOps are read-only and best-effort; unreadable modes remain UNKNOWN. */
@@ -23,11 +24,15 @@ internal object AutostartStatusReader {
     fun check(context: Context, packageName: String, uid: Int): Status {
         val manager = context.getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager ?: return Status.UNKNOWN
         val method = checkOpMethod ?: return Status.UNKNOWN
-        fun mode(op: Int): Int? = try { method.invoke(manager, op, uid, packageName) as? Int }
-            catch (_: ReflectiveOperationException) { null }
-            catch (_: RuntimeException) { null }
-        return combine(mode(10008), mode(10053))
+        val primary = readMode { method.invoke(manager, 10008, uid, packageName) }
+        // HyperOS 1 has no op 10053 ("Bad operation"); there 10008 alone is the Autostart switch.
+        return combine(primary, readMode(ifMissing = primary) { method.invoke(manager, 10053, uid, packageName) })
     }
+    /** [ifMissing] is used only when the ROM says the op does not exist; any other failure stays unreadable. */
+    internal fun readMode(ifMissing: Int? = null, call: () -> Any?): Int? = try { call() as? Int }
+        catch (e: InvocationTargetException) { if (e.cause is IllegalArgumentException) ifMissing else null }
+        catch (_: ReflectiveOperationException) { null }
+        catch (_: RuntimeException) { null }
     internal fun combine(primary: Int?, switch: Int?): Status = when {
         primary == AppOpsManager.MODE_ALLOWED && switch == AppOpsManager.MODE_ALLOWED -> Status.ENABLED
         primary == AppOpsManager.MODE_IGNORED && switch == AppOpsManager.MODE_IGNORED -> Status.DISABLED

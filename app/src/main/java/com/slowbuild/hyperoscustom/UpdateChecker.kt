@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.os.Build
+import android.widget.Toast
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -19,6 +20,8 @@ import org.json.JSONObject
  */
 internal object UpdateChecker {
     const val REPO = "BuiHung1612/HyperOS-Custom"
+    /** Android 14+ refuses this app's targetSdk 22 unless ADB passes --bypass-low-target-sdk-block. */
+    val canInstallInApp get() = Build.VERSION.SDK_INT < 34
     const val ACTION_INSTALL_RESULT = "com.slowbuild.hyperoscustom.UPDATE_INSTALL_RESULT"
     data class Release(val version: String, val url: String, val apkUrl: String? = null, val sha256: String? = null, val size: Long = 0)
     enum class Failure { NO_APK, NO_CHECKSUM, NETWORK, MISMATCH }
@@ -112,13 +115,18 @@ internal object UpdateChecker {
     }
 }
 
-/** Receives the installer's status; only job is to surface the system confirmation screen. */
+/** Receives the installer's status: surfaces the system confirmation screen, or why the install failed. */
 internal class UpdateInstallReceiver : BroadcastReceiver() {
     @Suppress("DEPRECATION")
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -1) == PackageInstaller.STATUS_PENDING_USER_ACTION) {
-            val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: return
-            context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -1)) {
+            PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: return
+                context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+            PackageInstaller.STATUS_SUCCESS, PackageInstaller.STATUS_FAILURE_ABORTED -> Unit
+            else -> Toast.makeText(context, context.getString(R.string.ui_update_install_failed,
+                intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE).orEmpty()), Toast.LENGTH_LONG).show()
         }
     }
 }

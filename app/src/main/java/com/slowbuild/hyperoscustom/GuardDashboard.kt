@@ -142,8 +142,8 @@ internal fun GuardDashboard(
                                     !state.canWrite -> stringResource(R.string.ui_next_permission)
                                     !state.enabled -> stringResource(R.string.ui_next_enable)
                                     state.providers.isEmpty() -> stringResource(R.string.select_provider)
-                                    state.selfAutostart != AutostartStatusReader.Status.ENABLED -> stringResource(R.string.ui_next_autostart, stringResource(R.string.app_name))
-                                    blocker != null -> stringResource(R.string.ui_next_autostart, blocker.name)
+                                    state.selfAutostart != AutostartStatusReader.Status.ENABLED -> nextAutostart(state.selfAutostart, stringResource(R.string.app_name))
+                                    blocker != null -> nextAutostart(blocker.autostart, blocker.name)
                                     else -> null
                                 }
                                 val fix: () -> Unit = {
@@ -376,8 +376,8 @@ internal fun GuardDashboard(
         }
         "update" -> if (update != null) AlertDialog(onDismissRequest = { dialog = null },
             title = { Text(stringResource(R.string.ui_update_available, update.version)) },
-            text = { Text(stringResource(R.string.ui_update_summary)) },
-            confirmButton = { TextButton(onClick = { dialog = null; onInstallUpdate() }, enabled = updateProgress == null,
+            text = { Text(stringResource(if (UpdateChecker.canInstallInApp) R.string.ui_update_summary else R.string.ui_update_summary_adb)) },
+            confirmButton = { if (UpdateChecker.canInstallInApp) TextButton(onClick = { dialog = null; onInstallUpdate() }, enabled = updateProgress == null,
                 modifier = Modifier.testTag("update_install")) { Text(stringResource(R.string.ui_update_install)) } },
             dismissButton = { TextButton(onClick = { dialog = null; onOpenUpdate(update.url) }) { Text(stringResource(R.string.ui_update_notes)) } })
         "appearance" -> ChoiceDialog(stringResource(R.string.appearance_title), listOf(

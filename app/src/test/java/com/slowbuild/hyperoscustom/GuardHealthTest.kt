@@ -38,6 +38,15 @@ class GuardHealthTest {
         for (modes in listOf(null to 0, 0 to null, 0 to 3, 2 to 0, null to null))
             assertEquals(AutostartStatusReader.Status.UNKNOWN, AutostartStatusReader.combine(modes.first, modes.second))
     }
+    @Test fun onlyAnOpMissingFromTheRomFallsBackToThePrimaryMode() {
+        fun read(cause: Throwable) = AutostartStatusReader.readMode(ifMissing = 0) {
+            throw java.lang.reflect.InvocationTargetException(cause)
+        }
+        assertEquals(0, read(IllegalArgumentException("Bad operation #10053")))
+        assertEquals(null, read(SecurityException()))
+        assertEquals(1, AutostartStatusReader.readMode(ifMissing = 0) { 1 })
+        assertEquals(null, AutostartStatusReader.readMode { throw IllegalStateException() })
+    }
     @Test fun defaultAndHistoricalSuccessCannotImplyCurrentHealth() {
         assertFalse(GuardUiState().monitoringVerified)
         assertFalse(healthy.copy(lastCheck = -1).monitoringVerified)
