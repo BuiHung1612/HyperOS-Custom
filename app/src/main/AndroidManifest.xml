@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Needed to repair the private HyperOS whitelist; ROMs may still reject the write at targetSdk > 22. -->
+    <!-- Private HyperOS whitelist access intentionally uses the legacy WRITE_SETTINGS path. -->
     <uses-permission android:name="android.permission.WRITE_SETTINGS" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
@@ -36,10 +36,11 @@
         android:supportsRtl="true">
 
         <!--
-          HyperOS Custom targets SDK 24. Old-target apps can otherwise be placed
+          HyperOS Custom intentionally targets SDK 22 so WRITE_SETTINGS can modify Xiaomi's
+          private Settings.System whitelist. Old-target apps can otherwise be placed
           into legacy aspect-ratio compatibility mode on tall modern displays, which
           HyperOS shows as a large black area below the app. Explicitly opt the main
-          activity into modern tall/resizable layouts.
+          activity into modern tall/resizable layouts while keeping targetSdk 22.
         -->
         <meta-data
             android:name="android.max_aspect"

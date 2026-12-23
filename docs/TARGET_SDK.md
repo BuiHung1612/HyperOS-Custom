@@ -1,6 +1,6 @@
 # targetSdk 22: lý do, rủi ro và đường thay thế
 
-> **Cập nhật 2026-12-22:** đã nâng lên targetSdk 24 để cài trực tiếp được trên Android 14/15. Theo source AOSP 14, ghi key riêng với target trên 22 bị ném `IllegalArgumentException`; **chưa kiểm trên máy HyperOS thật**. Phần dưới là phân tích trước khi đổi.
+> **Kết quả thử 2026-12-23, Redmi K40S, HyperOS OS1.0.15.0 / Android 14:** bản 1.0.7 (targetSdk 24) bị từ chối ghi whitelist với `IllegalArgumentException: You cannot keep your settings in the secure settings`. Bản thử targetSdk 22 cài qua ADB với `--bypass-low-target-sdk-block` ghi và đọc lại được, giữ đủ các mục cũ. Vì vậy 1.0.8 quay về targetSdk 22. Độ bền sau reboot/OTA và push khi ngủ sâu **chưa đo**.
 
 Phân tích ngày 2026-12-17, chỉ tài liệu: **không đổi targetSdk, version hay quyền**. `app/build.gradle` hiện compileSdk 35, minSdk 24, targetSdk 22. Min SDK quy định máy tối thiểu chạy app; target SDK điều khiển các nhánh tương thích và kiểm tra cài đặt, vì vậy minSdk 24 không gỡ chặn target 22.
 

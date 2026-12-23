@@ -45,6 +45,8 @@
     <string name="ui_update_uptodate">You are up to date</string>
     <string name="ui_update_failed">Could not check for updates</string>
     <string name="ui_update_summary">The new version is downloaded from GitHub, checked against its published checksum, and then handed to Android to install. Android confirms it and only accepts it if it is signed by the same key as this app.</string>
+    <string name="ui_update_summary_adb">Android 14 and newer block this app from updating itself. Open the release notes for the ADB install command.</string>
+    <string name="ui_update_install_failed">Update was not installed. %1$s</string>
     <string name="ui_update_install">Download and install</string>
     <string name="ui_update_notes">Release notes</string>
     <string name="ui_update_downloading">Downloading %1$d%%</string>

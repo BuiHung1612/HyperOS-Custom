@@ -179,6 +179,8 @@ import java.util.Date
     AutostartStatusReader.Status.DISABLED -> R.string.autostart_disabled
     AutostartStatusReader.Status.UNKNOWN -> R.string.ui_unverified
 })
+@Composable internal fun nextAutostart(status: AutostartStatusReader.Status, name: String) =
+    stringResource(if (status.isOff) R.string.ui_next_autostart else R.string.ui_next_check_autostart, name)
 @Composable internal fun yesNo(value: Boolean) = stringResource(if (value) R.string.status_value_yes else R.string.status_value_no)
 @Composable internal fun formatTime(value: Long) = if (value == 0L) stringResource(R.string.never)
     else DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(value))

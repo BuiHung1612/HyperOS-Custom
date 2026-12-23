@@ -1,6 +1,6 @@
 # HyperOS Custom
 
-A HyperOS utility by **HUNGBUI / Slowbuild**. Written in **Kotlin** with **Jetpack Compose / Material 3**. Package: `com.slowbuild.hyperoscustom`; version `1.0.7`. The interface is English only.
+A HyperOS utility by **HUNGBUI / Slowbuild**. Written in **Kotlin** with **Jetpack Compose / Material 3**. Package: `com.slowbuild.hyperoscustom`; version `1.0.8`. The interface is English only.
 
 <img src="docs/app-icon.png" width="128" alt="HyperOS Custom icon" />
 
@@ -35,12 +35,12 @@ Autostart has no verified public change callback on HyperOS. The guard checks ab
 
 The app does not turn Autostart on: the Modify system settings permission is not enough to change that switch, so you switch it on yourself in App info. HyperOS can still stop the app or optimise its auto-start permission. The heartbeat reconnect is only sent to GMS/GSF when the GMS provider is selected; with ReVanced or any other package the app reports it as unverified and sends nothing to a Google replacement.
 
-The app uses `targetSdk 24`, the lowest target Android 14 and 15 install directly, with `compileSdk 35` and `minSdk 24`. AOSP rejects writes to private Settings.System keys from apps targeting above 22, so automatic whitelist repair may fail; this has not been verified on a HyperOS device yet. Compose and Activity are pinned to a line compatible with SDK 35. It is not distributed through Google Play.
+The app keeps `targetSdk 22` because Android rejects writes to Xiaomi's private Settings.System whitelist key from apps targeting above 22 (1.0.7 tried 24 and could not repair the whitelist on a Redmi K40S, HyperOS 1 / Android 14). `compileSdk` is 35 and `minSdk` is 24. Compose and Activity are pinned to a line compatible with SDK 35. Android 14+ refuses to install such an old target from the file manager, so install over ADB: `adb install -r --bypass-low-target-sdk-block HyperOS-Custom-<version>.apk`. Version 1.0.7 cannot be updated in place, because Android does not allow lowering the target from 24 to 22: uninstall it first, which removes its settings. The app is not distributed through Google Play.
 
 
 ## Updates
 
-**Advanced options → Check for updates** asks GitHub Releases of this repository for the latest release; the app also checks on its own at most once every 24 hours when it opens. When a newer version exists a banner appears on the status card; choose **Download and install**.
+**Advanced options → Check for updates** asks GitHub Releases of this repository for the latest release; the app also checks on its own at most once every 24 hours when it opens. When a newer version exists a banner appears on the status card; choose **Download and install**. On Android 14+ the system blocks in-app installs of this app because of its `targetSdk 22`, so the dialog only links to the release notes; update over ADB as described above.
 
 - It only downloads from `github.com` over HTTPS. A release must have an `.apk` asset with the SHA-256 that GitHub publishes (the `digest` field); the download is compared against it before installing, and a missing or wrong checksum means nothing is installed.
 - Android does the install and asks you to confirm. Android only accepts an update signed with the **same key** as the installed app, so keep the release signing key fixed. If the system asks, allow "Install unknown apps" for HyperOS Custom.
@@ -68,7 +68,7 @@ To sign your own release, create a new key and keep it fixed. Environment variab
 
 If FCMGuard-HyperOS (a different app) is still installed, turn its service off so the two apps do not write the whitelist at the same time. Source: https://github.com/BuiHung1612/HyperOS-Custom.
 
-Manual device checklist: [docs/TESTING.md](docs/TESTING.md). targetSdk risks and alternatives: [docs/TARGET_SDK.md](docs/TARGET_SDK.md).
+Manual device checklist: [docs/TESTING.md](docs/TESTING.md). targetSdk 22 risks and alternatives: [docs/TARGET_SDK.md](docs/TARGET_SDK.md).
 
 ## License
 
