@@ -26,11 +26,25 @@ class MainActivity : ComponentActivity() {
     private var guard by mutableStateOf(GuardUiState())
     private var themeMode by mutableStateOf("system")
     private var busy by mutableStateOf(false)
+    private var checkingManually by mutableStateOf(false)
+    private var manualCheckFeedback by mutableStateOf<InlineCheckFeedback?>(null)
     private var pendingQuickProtect = false
+    private var pendingSettingsFeedback: String? = null
     private var scanning by mutableStateOf(false)
+    private var scanFailure by mutableStateOf<String?>(null)
+    private var scanningAll by mutableStateOf(false)
+    private var allAppsFailure by mutableStateOf<String?>(null)
     private var scannedApps by mutableStateOf<List<ScannedApp>?>(null)
     private var allApps by mutableStateOf<List<ScannedApp>?>(null)
-    private var message by mutableStateOf<String?>(null)
+    private var feedbackText by mutableStateOf<String?>(null)
+    private var feedbackId by mutableLongStateOf(0L)
+    private var dashboardResetId by mutableLongStateOf(0L)
+    private var message: String?
+        get() = feedbackText
+        set(value) {
+            feedbackText = value
+            if (value != null) feedbackId++
+        }
     private var update by mutableStateOf<UpdateChecker.Release?>(null)
     private var checkingUpdate by mutableStateOf(false)
     private var updateProgress by mutableStateOf<Int?>(null)
@@ -42,7 +56,12 @@ class MainActivity : ComponentActivity() {
         if (uri != null) runAction { ProtectedAppsBackup.export(this, uri) }
     }
     private val importLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) runAction(after = { if (SettingsGuard.isProtectionEnabled(this)) startProtectionService() }) { ProtectedAppsBackup.import(this, uri) }
+        if (uri != null) {
+            manualCheckFeedback = null
+            runAction(after = { if (SettingsGuard.isProtectionEnabled(this)) startProtectionService() }) {
+                ProtectedAppsBackup.import(this, uri)
+            }
+        }
     }
 
     /** Theme changes recompose in place; recreating the Activity made the whole UI flash. */
@@ -61,28 +80,36 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         themeMode = ThemeHelper.getMode(this)
         pendingQuickProtect = savedInstanceState?.getBoolean("pending_quick_protect") ?: false
+        pendingSettingsFeedback = savedInstanceState?.getString("pending_settings_feedback")
         applyBars()
         setContent {
             HyperOsCustomTheme(themeMode) {
-                GuardDashboard(guard, busy, scanning, scannedApps, message,
+                GuardDashboard(guard, busy, scanning, scannedApps, message, messageId = feedbackId, dashboardResetId = dashboardResetId,
+                    checkingManually = checkingManually, manualCheckFeedback = manualCheckFeedback,
                     onDismissMessage = { message = null },
                     onQuickProtect = ::quickProtect,
                     onToggleProtection = ::toggleProtection,
                     onToggleNotification = ::toggleNotification,
+                    onToggleGameAllowlist = ::toggleGameAllowlist,
+                    onPowerKeeperSettings = ::openProviderBatterySettings,
+                    onDozeSettings = ::openBatteryOptimizationSettings,
                     onRepair = ::requestManualCheck,
                     onSelectProviders = { packages -> updateConfig { it.copy(pushProviders = packages) } },
                     onSelectProtected = { packages -> updateConfig { it.copy(protectedApps = packages) } },
                     onSaveConfig = ::saveConfig,
                     onPermission = ::openWriteSettings,
-                    onTargetSettings = { HyperOsSettings.openAppPermissionEditor(this, it) },
-                    onSelfSettings = { HyperOsSettings.openAppPermissionEditor(this, packageName) },
-                    onSelfBattery = { HyperOsSettings.openBatterySettings(this, packageName, getString(R.string.app_name)) },
+                    onTargetSettings = ::openAppSettings,
+                    onSelfSettings = { openAppSettings(packageName) },
+                    onSelfBattery = { openProviderBatterySettings(packageName, getString(R.string.app_name)) },
                     onNotificationSettings = ::openNotificationSettings,
                     onReconnect = { runAction { getString(if (FcmReconnect.kick(this@MainActivity))
                         R.string.wake_sent else R.string.reconnect_unverified) } },
                     onDiagnostics = ::openDiagnostics,
                     onScan = ::scan,
+                    scanFailure = scanFailure,
                     allApps = allApps,
+                    scanningAll = scanningAll,
+                    allAppsFailure = allAppsFailure,
                     onScanAll = ::scanAll,
                     update = update,
                     checkingUpdate = checkingUpdate,
@@ -90,7 +117,7 @@ class MainActivity : ComponentActivity() {
                     onOpenUpdate = ::openUpdate,
                     updateProgress = updateProgress,
                     onInstallUpdate = ::installUpdate,
-                    onAppSettings = { HyperOsSettings.openAppPermissionEditor(this, it) },
+                    onAppSettings = ::openAppSettings,
                     onExportProtected = { exportLauncher.launch("protected-apps.json") },
                     onImportProtected = { importLauncher.launch(arrayOf("*/*")) },
                     onAddProtected = { pkg -> updateConfig { it.copy(protectedApps = it.protectedApps + pkg) } },
@@ -100,7 +127,6 @@ class MainActivity : ComponentActivity() {
             }
         }
         handleSettingsIntent(intent)
-        LastStop.unseenAbnormal(this)?.let { message = getString(R.string.ui_last_stop_notice, it) }
         if (System.currentTimeMillis() - SettingsGuard.prefs(this).getLong("last_update_check", 0L) > 24 * 3600_000L) checkUpdate(manual = false)
         SettingsGuard.prefs(this).registerOnSharedPreferenceChangeListener(prefsListener)
         lifecycleScope.launch {
@@ -113,6 +139,7 @@ class MainActivity : ComponentActivity() {
     }
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putBoolean("pending_quick_protect", pendingQuickProtect)
+        pendingSettingsFeedback?.let { outState.putString("pending_settings_feedback", it) }
         super.onSaveInstanceState(outState)
     }
     override fun onDestroy() {
@@ -123,18 +150,46 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         if (pendingQuickProtect) {
             pendingQuickProtect = false
-            if (SettingsGuard.canWrite(this)) quickProtect() else message = getString(R.string.permission_missing)
+            if (SettingsGuard.canWrite(this)) quickProtect()
+            else manualCheckFeedback = InlineCheckFeedback(getString(R.string.permission_missing), CheckFeedbackKind.ERROR)
         } else if (SettingsGuard.isProtectionEnabled(this)) startProtectionService()
+        pendingSettingsFeedback?.let { message = it; pendingSettingsFeedback = null }
     }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); handleSettingsIntent(intent) }
     private fun handleSettingsIntent(intent: Intent) {
-        val target = intent.getStringExtra("open_target_settings") ?: return
-        intent.removeExtra("open_target_settings")
-        if (target == packageName || target in SettingsGuard.getConfiguredRequiredItems(this))
-            HyperOsSettings.openAppPermissionEditor(this, target)
+        if (NotificationRouting.consumeDashboard(intent)) {
+            dashboardResetId++
+            return
+        }
+        val target = NotificationRouting.consumeTarget(intent) ?: return
+        if (NotificationRouting.allowed(target, packageName, SettingsGuard.getConfiguredRequiredItems(this)))
+            openAppSettings(target)
+        else message = getString(R.string.ui_settings_target_removed)
+    }
+    private fun openAppSettings(target: String) {
+        if (!HyperOsSettings.openAppPermissionEditor(this, target))
+            message = getString(R.string.ui_app_settings_unavailable, target)
+    }
+    private fun openProviderBatterySettings(target: String, label: String) {
+        when (HyperOsSettings.openBatterySettings(this, target, label)) {
+            HyperOsSettings.BatterySettingsResult.DIRECT -> Unit // Navigation is not policy verification.
+            HyperOsSettings.BatterySettingsResult.APP_INFO ->
+                pendingSettingsFeedback = getString(R.string.ui_battery_app_info_fallback)
+            HyperOsSettings.BatterySettingsResult.UNAVAILABLE ->
+                message = getString(R.string.ui_app_settings_unavailable, label)
+        }
+    }
+    private fun openBatteryOptimizationSettings() {
+        if (!HyperOsSettings.openDozeSettings(this))
+            message = getString(R.string.ui_doze_settings_unavailable)
     }
     private suspend fun refresh() = refreshMutex.withLock {
         guard = withContext(Dispatchers.IO) { GuardStateLoader.load(this@MainActivity) }
+        // PackageInstaller may finish while its confirmation UI covers the app. Never
+        // consume or expire feedback while the user cannot see the top toast.
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            UpdateChecker.takeInstallFailure(this)?.let { message = it }
+        }
     }
     private fun runAction(after: () -> Unit = {}, action: () -> String?) {
         if (busy) return
@@ -161,7 +216,8 @@ class MainActivity : ComponentActivity() {
     }
     private fun toggleProtection(enabled: Boolean) {
         if (enabled && !SettingsGuard.canWrite(this)) {
-            message = getString(R.string.permission_missing); openWriteSettings(); return
+            manualCheckFeedback = InlineCheckFeedback(getString(R.string.permission_missing), CheckFeedbackKind.ERROR)
+            openWriteSettings(); return
         }
         SettingsGuard.setProtectionEnabled(this, enabled)
         if (enabled) startProtectionService() else {
@@ -171,6 +227,13 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch { refresh() }
         if (enabled && SettingsGuard.usePersistentNotification(this) && !GuardService.canShowPersistentNotification(this))
             openNotificationSettings()
+    }
+    private fun toggleGameAllowlist(enabled: Boolean) {
+        manualCheckFeedback = null
+        runAction(after = { if (SettingsGuard.isProtectionEnabled(this)) startProtectionService() }) {
+            getString(if (SettingsGuard.setGameAllowlistEnabled(this, enabled))
+                R.string.saved else R.string.game_allowlist_unsupported)
+        }
     }
     private fun toggleNotification(enabled: Boolean) {
         SettingsGuard.setPersistentNotification(this, enabled)
@@ -197,33 +260,44 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun updateConfig(transform: (GuardConfig) -> GuardConfig) {
+        manualCheckFeedback = null
         runAction(after = { if (SettingsGuard.isProtectionEnabled(this)) startProtectionService() }) {
             getString(if (SettingsGuard.updateConfig(this, transform)) R.string.saved else R.string.invalid_package)
         }
     }
 
     private fun startProtectionService() {
-        GuardService.request(this)?.let { message = it }
+        GuardService.request(this)?.let {
+            // SettingsGuard recorded the failure; expose it inline on refresh, not a popup on resume.
+            manualCheckFeedback = null
+            refreshRequests.trySend(Unit)
+        }
     }
 
     private fun requestManualCheck() {
         if (busy) return
         lifecycleScope.launch {
             busy = true
+            checkingManually = true
+            manualCheckFeedback = null
             try {
                 // Subscribe before starting the service so a quick read-only check cannot outrun the UI.
                 val result = async(start = CoroutineStart.UNDISPATCHED) {
                     withTimeoutOrNull(30_000L) { GuardService.manualResult.first() }
                 }
                 val error = GuardService.request(this@MainActivity, manual = true)
-                message = if (error == null) result.await() ?: getString(R.string.ui_check_pending) else {
+                val feedback = if (error == null) result.await() ?: InlineCheckFeedback(
+                    getString(R.string.ui_check_pending), CheckFeedbackKind.NEUTRAL) else {
                     result.cancel()
-                    error
+                    InlineCheckFeedback(error, CheckFeedbackKind.ERROR)
                 }
+                // Keep the outcome independently of the worker's running state.
+                manualCheckFeedback = feedback
                 refresh()
             } catch (e: CancellationException) { throw e }
-            catch (e: RuntimeException) { message = getString(R.string.ui_action_failed, e.javaClass.simpleName) }
-            finally { busy = false }
+            catch (e: RuntimeException) { manualCheckFeedback = InlineCheckFeedback(
+                getString(R.string.ui_action_failed, e.javaClass.simpleName), CheckFeedbackKind.ERROR) }
+            finally { busy = false; checkingManually = false }
         }
     }
 
@@ -231,13 +305,16 @@ class MainActivity : ComponentActivity() {
         if (scanning) return
         lifecycleScope.launch {
             scanning = true
+            scanFailure = null
             try {
                 scannedApps = withContext(Dispatchers.IO) { FcmAppScanner.scan(this@MainActivity).map {
                     ScannedApp(it.packageName, it.label, AutostartStatusReader.check(this@MainActivity, it.packageName, it.uid))
                 } }
             } catch (e: CancellationException) { throw e }
-            catch (e: RuntimeException) { message = getString(R.string.ui_action_failed, e.javaClass.simpleName) }
-            finally { scanning = false }
+            catch (e: RuntimeException) {
+                scanFailure = getString(R.string.ui_scan_failed)
+                message = scanFailure
+            } finally { scanning = false }
         }
     }
     private fun checkUpdate(manual: Boolean) {
@@ -275,10 +352,18 @@ class MainActivity : ComponentActivity() {
         catch (e: RuntimeException) { message = getString(R.string.ui_action_failed, e.javaClass.simpleName) }
     }
     private fun scanAll() {
-        if (allApps != null) return
+        if (allApps != null || scanningAll) return
+        scanningAll = true
+        allAppsFailure = null
         lifecycleScope.launch {
-            allApps = withContext(Dispatchers.IO) { FcmAppScanner.scanAll(this@MainActivity).map {
-                ScannedApp(it.packageName, it.label, AutostartStatusReader.Status.UNKNOWN) } }
+            try {
+                allApps = withContext(Dispatchers.IO) { FcmAppScanner.scanAll(this@MainActivity).map {
+                    ScannedApp(it.packageName, it.label, AutostartStatusReader.Status.UNKNOWN) } }
+            } catch (e: CancellationException) { throw e }
+            catch (_: RuntimeException) {
+                allAppsFailure = getString(R.string.ui_scan_failed)
+                message = allAppsFailure
+            } finally { scanningAll = false }
         }
     }
     private fun openWriteSettings() {
@@ -296,7 +381,7 @@ class MainActivity : ComponentActivity() {
         val providers = SettingsGuard.config(this).pushProviders
         if (SettingsGuard.GMS !in providers) {
             message = getString(R.string.reconnect_unverified)
-            providers.firstOrNull()?.let { HyperOsSettings.openAppPermissionEditor(this, it) }
+            providers.firstOrNull()?.let(::openAppSettings)
             return
         }
         val names = mutableSetOf("com.google.android.gms.gcm.GcmDiagnostics",

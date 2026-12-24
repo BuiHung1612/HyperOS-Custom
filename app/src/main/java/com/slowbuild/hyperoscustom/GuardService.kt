@@ -28,11 +28,14 @@ class GuardService : Service() {
         private const val SCREEN_ON_POLL_MS = 30_000L
         private const val SETTINGS_POLL_MS = 5_000L
         private const val SETTINGS_WATCH_MS = 120_000L
+        private const val AUTOMATIC_WRITE_INTERVAL_MS = 30_000L
+        private const val OBSERVER_RETRY_MS = 60_000L
+        private const val OBSERVER_REFRESH_MS = 5 * 60_000L
         internal data class RuntimeState(val running: Boolean = false, val foreground: Boolean = false,
             val observerError: String? = null)
         private val mutableRuntime = MutableStateFlow(RuntimeState())
         internal val runtime = mutableRuntime.asStateFlow()
-        private val mutableManualResult = MutableSharedFlow<String>(extraBufferCapacity = 1)
+        private val mutableManualResult = MutableSharedFlow<InlineCheckFeedback>(extraBufferCapacity = 1)
         internal val manualResult = mutableManualResult.asSharedFlow()
         private val watchSettingsUntil = MutableStateFlow(0L)
         val isRunning get() = runtime.value.running
@@ -77,6 +80,7 @@ class GuardService : Service() {
     }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val requests = GuardCheckRequests()
+    private val writeThrottle = GuardWriteThrottle(AUTOMATIC_WRITE_INTERVAL_MS)
     private var latestStartId = 0
     private var manualInFlight = false
     private var fallbackJob: Job? = null
@@ -84,9 +88,10 @@ class GuardService : Service() {
     private var screenPollJob: Job? = null
     private var screenReceiver: BroadcastReceiver? = null
     private var observer: ContentObserver? = null
-    private var observedKey: String? = null
+    private var observedKeys: Set<String> = emptySet()
+    private var lastObserverAttempt = 0L
     private var lastRepairFailure: String? = null
-    private var notifiedState: Triple<String, String, Boolean>? = null
+    private var notifiedState: Triple<String, String?, Boolean>? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -118,7 +123,7 @@ class GuardService : Service() {
             return START_STICKY
         } catch (e: RuntimeException) {
             val message = SettingsGuard.recordServiceFailure(this, e)
-            if (manual) mutableManualResult.tryEmit(message)
+            if (manual) mutableManualResult.tryEmit(InlineCheckFeedback(message, CheckFeedbackKind.ERROR))
             mutableRuntime.value = RuntimeState()
             stopSelf(startId)
             return START_NOT_STICKY
@@ -133,7 +138,9 @@ class GuardService : Service() {
                     delay(if (SystemClock.elapsedRealtime() < until) SETTINGS_POLL_MS else SCREEN_ON_POLL_MS)
                     if (getSystemService(PowerManager::class.java)?.isInteractive != true) continue
                     if (getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true) continue
-                    requests.request(repair = false)
+                    // A ROM can silently drop an observer. Every existing screen poll checks
+                    // membership too; the repair path does not write a healthy list.
+                    requests.request()
                 }
             }
         }
@@ -144,7 +151,7 @@ class GuardService : Service() {
             val receiver = object : BroadcastReceiver() {
                 override fun onReceive(context: Context?, intent: Intent?) {
                     when (intent?.action) {
-                        Intent.ACTION_SCREEN_ON -> { requests.request(); startScreenPoll() }
+                        Intent.ACTION_SCREEN_ON -> { registerObserver(refresh = true); requests.request(); startScreenPoll() }
                         Intent.ACTION_SCREEN_OFF -> { screenPollJob?.cancel(); screenPollJob = null }
                     }
                 }
@@ -172,18 +179,33 @@ class GuardService : Service() {
                 fun stillRequested() = runningCheck.isActive &&
                     (request.manual || SettingsGuard.isProtectionEnabled(this@GuardService))
                 val repair = if (request.repair && stillRequested())
-                    SettingsGuard.repair(this@GuardService, ::stillRequested) else null
+                    SettingsGuard.repair(this@GuardService, allowWrite = { key ->
+                        writeThrottle.acquire(key, SystemClock.elapsedRealtime(), request.manual)
+                    }, stillRequested = ::stillRequested) else null
                 if (repair?.changed == true && stillRequested()) FcmReconnect.kick(this@GuardService)
                 repair to if (SettingsGuard.isProtectionEnabled(this@GuardService)) readAutostart() else null
             }
-            if (request.manual && repair != null) mutableManualResult.tryEmit(repair.message)
+            if (request.manual && repair != null) mutableManualResult.tryEmit(InlineCheckFeedback(
+                repair.message, if (repair.success) CheckFeedbackKind.SUCCESS else CheckFeedbackKind.ERROR))
             if (!SettingsGuard.isProtectionEnabled(this) || snapshot == null) return
-            if (repair != null) lastRepairFailure = repair.message.takeUnless { repair.success }
+            if (repair != null) {
+                lastRepairFailure = repair.message.takeUnless { repair.success }
+                // A dropped registration cannot be observed through a public API. Renew the
+                // subscription after suspected drift, with the same bounded registration rate.
+                if (repair.driftObserved) registerObserver(refresh = true)
+            }
             updateAutostart(snapshot)
         } catch (e: RuntimeException) {
             if (e is CancellationException) throw e
             val message = getString(R.string.ui_action_failed, e.javaClass.simpleName)
-            if (request.manual) mutableManualResult.tryEmit(message)
+            val enabled = SettingsGuard.isProtectionEnabled(this)
+            // A manual check must record its failure even when automatic monitoring is off.
+            if (request.manual || enabled) try { SettingsGuard.recordCheckFailure(this, message) } catch (_: RuntimeException) {}
+            if (request.manual) mutableManualResult.tryEmit(InlineCheckFeedback(message, CheckFeedbackKind.ERROR))
+            if (enabled) {
+                lastRepairFailure = message
+                try { updateForegroundNotification(message, null) } catch (_: RuntimeException) {}
+            }
         } finally {
             manualInFlight = false
             if (!SettingsGuard.isProtectionEnabled(this) && !requests.hasPendingManual) stopSelfResult(latestStartId)
@@ -203,7 +225,12 @@ class GuardService : Service() {
             } -> getString(R.string.autostart_unverified)
             else -> getString(R.string.notification_active)
         }
-        val target = warning ?: snapshot.providers.firstOrNull() ?: packageName
+        // The body and action must match the specific warning; generic health opens the dashboard.
+        val target = warning?.takeIf { lastRepairFailure == null && observerError == null }
+        updateForegroundNotification(text, target)
+    }
+
+    private fun updateForegroundNotification(text: String, target: String?) {
         if (!isForegroundRunning) return
         val next = Triple(text, target, canShowPersistentNotification(this))
         if (next != notifiedState) {
@@ -212,9 +239,17 @@ class GuardService : Service() {
         }
     }
 
-    private fun registerObserver() {
-        val key = SettingsGuard.getConfiguredKey(this)
-        if (observer != null && key == observedKey) return
+    private fun registerObserver(refresh: Boolean = false) {
+        val keys = setOf(SettingsGuard.getConfiguredKey(this)) +
+            if (SettingsGuard.gameAllowlistEnabled(this) && SettingsGuard.gameAllowlistSupported(this))
+                setOf(GameAllowlistGuard.KEY) else emptySet()
+        val now = SystemClock.elapsedRealtime()
+        if (keys == observedKeys) {
+            val interval = if (observer == null || refresh) OBSERVER_RETRY_MS else OBSERVER_REFRESH_MS
+            if (now - lastObserverAttempt < interval) return
+        }
+        lastObserverAttempt = now
+        observedKeys = keys
         observer?.let { try { contentResolver.unregisterContentObserver(it) } catch (_: RuntimeException) {} }
         val next = object : ContentObserver(Handler(Looper.getMainLooper())) {
             override fun onChange(selfChange: Boolean, uri: Uri?) {
@@ -224,19 +259,19 @@ class GuardService : Service() {
             }
         }
         try {
-            contentResolver.registerContentObserver(Settings.System.getUriFor(key), false, next)
-            observer = next; observedKey = key
+            keys.forEach { contentResolver.registerContentObserver(Settings.System.getUriFor(it), false, next) }
+            observer = next; observedKeys = keys
             mutableRuntime.value = runtime.value.copy(observerError = null)
         } catch (_: RuntimeException) {
-            observer = null; observedKey = null
+            try { contentResolver.unregisterContentObserver(next) } catch (_: RuntimeException) {}
+            observer = null
             mutableRuntime.value = runtime.value.copy(observerError = getString(R.string.observer_failed))
         }
     }
     private fun applyExecutionMode(foreground: Boolean) {
         if (foreground && !isForegroundRunning) {
             ensureNotificationChannel(this)
-            val target = SettingsGuard.config(this).pushProviders.firstOrNull() ?: packageName
-            startForeground(NOTIFICATION_ID, buildNotification(getString(R.string.check_pending), target))
+            startForeground(NOTIFICATION_ID, buildNotification(getString(R.string.check_pending), null))
             mutableRuntime.value = runtime.value.copy(foreground = true)
             notifiedState = null
         } else if (!foreground && isForegroundRunning) {
@@ -245,18 +280,14 @@ class GuardService : Service() {
         }
     }
 
-    private fun buildNotification(text: String, target: String): Notification {
-        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val settingsIntent = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("open_target_settings", target)
-        val settings = PendingIntent.getActivity(this, 1, settingsIntent,
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    private fun buildNotification(text: String, target: String?): Notification {
+        val open = NotificationRouting.pending(this, target)
         @Suppress("DEPRECATION") val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL_ID)
             else Notification.Builder(this).setPriority(Notification.PRIORITY_LOW)
         @Suppress("DEPRECATION")
+        if (target != null) builder.addAction(android.R.drawable.ic_menu_preferences, getString(R.string.target_settings), open)
         return builder.setSmallIcon(R.drawable.ic_guard_notification).setContentTitle(getString(R.string.app_name))
             .setContentText(text).setStyle(Notification.BigTextStyle().bigText(text)).setContentIntent(open)
-            .addAction(android.R.drawable.ic_menu_preferences, getString(R.string.target_settings), settings)
             .setCategory(Notification.CATEGORY_SERVICE).setVisibility(Notification.VISIBILITY_PRIVATE)
             .setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false).build()
     }

@@ -12,8 +12,8 @@ import java.util.Date
 internal object LastStop {
     private const val HISTORY = 10
     private val NAMES = mapOf(1 to "exited itself", 2 to "killed by a signal", 3 to "low memory", 4 to "crash", 5 to "native crash",
-        6 to "not responding", 9 to "too many resources", 10 to "stopped by the user or system cleaner", 11 to "force-stopped",
-        13 to "killed by the system", 14 to "frozen by the system", 16 to "app updated")
+        6 to "not responding", 9 to "too many resources", 10 to "stopped by the user or system cleaner", 11 to "Android user/profile stopped",
+        13 to "killed by the system", 14 to "killed by the App Freezer", 16 to "app updated")
     /** Not worth telling the user about: our own exit, an update, or a permission change. */
     private val EXPECTED = setOf(1, 8, 12, 15, 16)
 

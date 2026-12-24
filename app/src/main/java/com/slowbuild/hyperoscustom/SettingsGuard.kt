@@ -10,6 +10,7 @@ internal object SettingsGuard {
     const val PREFS = "guard_state"
     const val PREF_ENABLED = "enabled"
     const val PREF_PERSISTENT_NOTIFICATION = "persistent_notification"
+    private const val PREF_GAME_ALLOWLIST = "game_allowlist_opt_in"
     const val GMS = "com.google.android.gms"
     const val MICROG = "app.revanced.android.gms"
     val KNOWN_PROVIDERS = setOf(GMS, MICROG)
@@ -34,6 +35,20 @@ internal object SettingsGuard {
     }
     fun getConfiguredRequiredItems(context: Context): Set<String> = config(context).packages
     fun isProtectionEnabled(context: Context) = prefs(context).getBoolean(PREF_ENABLED, false)
+    fun gameAllowlistEnabled(context: Context) = prefs(context).getBoolean(PREF_GAME_ALLOWLIST, false)
+    fun gameAllowlistSupported(context: Context) =
+        GameAllowlistGuard.supported(Build.DEVICE, Build.VERSION.INCREMENTAL) &&
+            getConfiguredKey(context) != GameAllowlistGuard.KEY
+    @Synchronized fun setGameAllowlistEnabled(context: Context, enabled: Boolean): Boolean {
+        if (enabled && !gameAllowlistSupported(context)) return false
+        prefs(context).edit().putBoolean(PREF_GAME_ALLOWLIST, enabled)
+            .remove(LAST_CHECK).remove(LAST_CHECK_OK).remove(LAST_ERROR).remove(LAST_ERROR_TIME).apply()
+        return true
+    }
+    fun gameAllowlistPresent(context: Context, providers: Set<String>): Boolean? = try {
+        if (!gameAllowlistSupported(context)) null else GameAllowlistGuard.containsAll(
+            Settings.System.getString(context.contentResolver, GameAllowlistGuard.KEY), providers)
+    } catch (_: RuntimeException) { null }
     fun usePersistentNotification(context: Context) = prefs(context).getBoolean(PREF_PERSISTENT_NOTIFICATION, true)
     fun setProtectionEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(PREF_ENABLED, enabled).apply()
@@ -47,7 +62,7 @@ internal object SettingsGuard {
         val proposed = transform(current)
         val next = proposed.copy(key = proposed.key.trim().ifEmpty { context.getString(R.string.default_key) },
             protectedApps = proposed.protectedApps - proposed.pushProviders)
-        if (next.packages.any { !WhitelistGuard.isValidPackage(it) || it == context.packageName }) return false
+        if (next.key == GameAllowlistGuard.KEY || next.packages.any { !WhitelistGuard.isValidPackage(it) || it == context.packageName }) return false
         if (next == current) return true
         prefs(context).edit().remove(LAST_CHECK).remove(LAST_SUCCESS).remove(LAST_REPAIR)
             .remove(LAST_ERROR).remove(LAST_ERROR_TIME).remove(LAST_CHECK_OK)
@@ -61,6 +76,11 @@ internal object SettingsGuard {
         prefs(context).edit().putString(LAST_ERROR, message).putLong(LAST_ERROR_TIME, System.currentTimeMillis())
             .putBoolean(LAST_CHECK_OK, false).apply()
         return message
+    }
+    fun recordCheckFailure(context: Context, message: String) {
+        val now = System.currentTimeMillis()
+        prefs(context).edit().putLong(LAST_CHECK, now).putBoolean(LAST_CHECK_OK, false)
+            .putString(LAST_ERROR, message).putLong(LAST_ERROR_TIME, now).apply()
     }
     fun canWrite(context: Context) = if (Build.VERSION.SDK_INT < 23) {
         context.checkCallingOrSelfPermission(Manifest.permission.WRITE_SETTINGS) == PackageManager.PERMISSION_GRANTED
@@ -79,16 +99,20 @@ internal object SettingsGuard {
     } catch (_: RuntimeException) { ReadResult(null, context.getString(R.string.whitelist_read_failed)) }
 
     fun containsPackage(value: String?, packageName: String) = WhitelistGuard.contains(value, packageName)
-    data class Result(val success: Boolean, val changed: Boolean, val value: String?, val message: String)
+    data class Result(val success: Boolean, val changed: Boolean, val value: String?, val message: String,
+        val driftObserved: Boolean)
 
-    @Synchronized fun repair(context: Context, stillRequested: () -> Boolean): Result {
+    @Synchronized fun repair(context: Context, allowWrite: (String) -> Boolean = { true },
+        stillRequested: () -> Boolean): Result {
         val config = config(context)
         val key = config.key
-        val outcome = WhitelistGuard.repair(object : WhitelistGuard.Store {
+        val outcome = if (key == GameAllowlistGuard.KEY)
+            WhitelistGuard.Outcome(WhitelistGuard.State.UNSUPPORTED_FORMAT, null)
+        else WhitelistGuard.repair(object : WhitelistGuard.Store {
             override fun read() = Settings.System.getString(context.contentResolver, key)
             override fun canWrite() = SettingsGuard.canWrite(context)
             override fun write(value: String) = stillRequested() && Settings.System.putString(context.contentResolver, key, value)
-        }, config.packages + context.packageName)
+        }, config.packages + context.packageName) { stillRequested() && allowWrite(key) }
         val message = when (outcome.state) {
             WhitelistGuard.State.PRESENT -> R.string.already_protected
             WhitelistGuard.State.REPAIRED -> R.string.repaired
@@ -102,8 +126,23 @@ internal object SettingsGuard {
             WhitelistGuard.State.INVALID_PACKAGE -> R.string.invalid_package
             WhitelistGuard.State.VERIFY_FAILED -> R.string.whitelist_verify_failed
             WhitelistGuard.State.CHANGED_EXTERNALLY -> R.string.whitelist_changed_externally
+            WhitelistGuard.State.WRITE_DEFERRED -> R.string.whitelist_write_deferred
         }
-        val result = Result(outcome.success, outcome.changed, outcome.value, context.getString(message))
+        val game = if (gameAllowlistEnabled(context)) GameAllowlistGuard.repair(object : WhitelistGuard.Store {
+            override fun read() = Settings.System.getString(context.contentResolver, GameAllowlistGuard.KEY)
+            override fun canWrite() = SettingsGuard.canWrite(context)
+            override fun write(value: String) = stillRequested() && gameAllowlistEnabled(context) &&
+                gameAllowlistSupported(context) && Settings.System.putString(context.contentResolver, GameAllowlistGuard.KEY, value)
+        }, config.pushProviders, gameAllowlistSupported(context)) {
+            stillRequested() && allowWrite(GameAllowlistGuard.KEY)
+        } else null
+        val combinedMessage = if (game == null) context.getString(message) else
+            context.getString(R.string.game_allowlist_check_result, context.getString(message),
+                context.getString(if (game.success) R.string.game_allowlist_present else R.string.game_allowlist_not_verified),
+                game.state.name)
+        val result = Result(outcome.success && (game?.success ?: true),
+            outcome.changed || game?.changed == true, outcome.value, combinedMessage,
+            outcome.state != WhitelistGuard.State.PRESENT || (game != null && game.state != WhitelistGuard.State.PRESENT))
         val now = System.currentTimeMillis()
         if (stillRequested()) prefs(context).edit().apply {
             putLong(LAST_CHECK, now)

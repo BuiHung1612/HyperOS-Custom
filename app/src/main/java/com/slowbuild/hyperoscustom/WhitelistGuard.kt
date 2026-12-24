@@ -9,7 +9,7 @@ internal object WhitelistGuard {
     }
     enum class State {
         PRESENT, REPAIRED, MISSING, EMPTY, UNSUPPORTED_FORMAT, READ_FAILED, PERMISSION_DENIED,
-        WRITE_REJECTED, WRITE_FAILED, VERIFY_FAILED, INVALID_PACKAGE, CHANGED_EXTERNALLY
+        WRITE_REJECTED, WRITE_FAILED, VERIFY_FAILED, INVALID_PACKAGE, CHANGED_EXTERNALLY, WRITE_DEFERRED
     }
     data class Outcome(val state: State, val value: String?) {
         val success get() = state == State.PRESENT || state == State.REPAIRED
@@ -17,7 +17,7 @@ internal object WhitelistGuard {
     }
     private val packagePattern = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")
 
-    fun repair(store: Store, required: Set<String>): Outcome {
+    fun repair(store: Store, required: Set<String>, allowWrite: () -> Boolean = { true }): Outcome {
         val current = try { store.read() } catch (_: RuntimeException) {
             return Outcome(State.READ_FAILED, null)
         } ?: return Outcome(State.MISSING, null)
@@ -38,6 +38,7 @@ internal object WhitelistGuard {
             return if (hasValidFormat(beforeWrite) && parse(beforeWrite).containsAll(required))
                 Outcome(State.PRESENT, beforeWrite) else Outcome(State.CHANGED_EXTERNALLY, beforeWrite)
         }
+        if (!allowWrite()) return Outcome(State.WRITE_DEFERRED, beforeWrite)
         packages.addAll(required)
         try {
             if (!store.write(packages.joinToString(","))) return Outcome(State.WRITE_REJECTED, current)

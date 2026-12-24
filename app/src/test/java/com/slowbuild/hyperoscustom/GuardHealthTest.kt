@@ -8,6 +8,14 @@ class GuardHealthTest {
     private val provider = GuardedApp(SettingsGuard.MICROG, "microG RE", true, S.ENABLED, true)
     private val healthy = GuardUiState(enabled = true, running = true, canWrite = true, providers = listOf(provider),
         selfWhitelisted = true, selfAutostart = S.ENABLED, lastCheck = 100, lastCheckSucceeded = true)
+    @Test fun optionalGameLayerMustBeVerifiedWhenEnabled() {
+        assertTrue(healthy.monitoringVerified)
+        assertFalse(healthy.copy(gameAllowlistEnabled = true).monitoringVerified)
+        assertFalse(healthy.copy(gameAllowlistEnabled = true, gameAllowlistSupported = true, gameAllowlistPresent = false).monitoringVerified)
+        assertTrue(healthy.copy(gameAllowlistEnabled = true, gameAllowlistSupported = true, gameAllowlistPresent = true).monitoringVerified)
+        assertFalse(healthy.copy(gameAllowlistEnabled = true, gameAllowlistSupported = false, gameAllowlistPresent = true).monitoringVerified)
+    }
+
     @Test fun configuredIsNotRunning() {
         assertTrue(healthy.monitoringVerified)
         assertFalse(healthy.copy(running = false).monitoringVerified)
@@ -81,31 +89,61 @@ class GuardHealthTest {
 }
 
 class AutostartAlertTest {
-    @Test fun deniedPostCanRetryAndConfirmedDeliveryIsNotRepeated() {
-        val bad = mapOf("a" to S.DISABLED)
-        val action = AutostartAlert.Action.ALERT
-        assertEquals(action, AutostartAlert.plan(emptySet(), emptySet(), bad).action)
-        // No reported or rendered state changes if posting is denied or throws.
-        assertEquals(action, AutostartAlert.plan(emptySet(), emptySet(), bad).action)
-        assertEquals(AutostartAlert.Action.KEEP, AutostartAlert.plan(setOf("a"), setOf("a"), bad).action)
-        assertEquals(action, AutostartAlert.plan(setOf("a"), setOf("a"), bad + ("b" to S.PARTIAL)).action)
+    private val google = SettingsGuard.GMS
+    private val revanced = SettingsGuard.MICROG
+
+    @Test fun onlyNewBadPackagesProduceIndependentAlerts() {
+        val bad = mapOf(google to S.DISABLED)
+        assertEquals(setOf(google), AutostartAlert.plan(emptySet(), emptySet(), bad).alert)
+        assertTrue(AutostartAlert.plan(setOf(google), setOf(google), bad).alert.isEmpty())
+        val both = bad + (revanced to S.PARTIAL)
+        val plan = AutostartAlert.plan(setOf(google), setOf(google), both)
+        assertEquals(setOf(revanced), plan.alert)
+        assertTrue(plan.clear.isEmpty())
+        assertNotEquals(AutostartAlert.tag(google), AutostartAlert.tag(revanced))
     }
-    @Test fun partialRecoverySilentlyUpdatesExistingAlertWithOnlyStillBadPackages() {
-        val previous = setOf("a", "b")
-        val plan = AutostartAlert.plan(previous, previous, mapOf("a" to S.ENABLED, "b" to S.PARTIAL))
-        assertEquals(AutostartAlert.Action.UPDATE_SILENTLY, plan.action)
-        assertEquals(setOf("b"), plan.bad)
-        assertEquals(setOf("b"), plan.stillReported)
+
+    @Test fun recoveryCancelsOnlyThatPackagesAlert() {
+        val previous = setOf(google, revanced)
+        val plan = AutostartAlert.plan(previous, previous, mapOf(google to S.ENABLED, revanced to S.PARTIAL))
+        assertEquals(setOf(google), plan.clear)
+        assertTrue(plan.alert.isEmpty())
+        assertEquals(setOf(revanced), plan.stillReported)
     }
+
+    @Test fun legacyAggregateIsSplitSilentlyExceptForNewFailures() {
+        val plan = AutostartAlert.plan(setOf(google), emptySet(),
+            mapOf(google to S.DISABLED, revanced to S.PARTIAL), setOf(google))
+        assertEquals(setOf(revanced), plan.alert)
+        assertEquals(setOf(google), plan.recoverSilently)
+        assertTrue(plan.clear.isEmpty())
+    }
+
     @Test fun unknownDoesNotProveFailureOrRecovery() {
-        val alerted = setOf("a")
-        val unknown = AutostartAlert.plan(alerted, alerted, mapOf("a" to S.UNKNOWN))
-        assertEquals(AutostartAlert.Action.CLEAR, unknown.action)
+        val alerted = setOf(revanced)
+        val unknown = AutostartAlert.plan(alerted, alerted, mapOf(revanced to S.UNKNOWN))
+        assertEquals(alerted, unknown.clear)
         assertEquals(alerted, unknown.stillReported)
-        assertEquals(AutostartAlert.Action.KEEP, AutostartAlert.plan(unknown.stillReported, emptySet(), mapOf("a" to S.DISABLED)).action)
-        val recovered = AutostartAlert.plan(unknown.stillReported, emptySet(), mapOf("a" to S.ENABLED))
+        assertTrue(AutostartAlert.plan(unknown.stillReported, emptySet(), mapOf(revanced to S.DISABLED)).alert.isEmpty())
+        val recovered = AutostartAlert.plan(unknown.stillReported, emptySet(), mapOf(revanced to S.ENABLED))
         assertTrue(recovered.stillReported.isEmpty())
-        assertEquals(AutostartAlert.Action.ALERT, AutostartAlert.plan(recovered.stillReported, emptySet(), mapOf("a" to S.DISABLED)).action)
+        assertEquals(alerted, AutostartAlert.plan(recovered.stillReported, emptySet(), mapOf(revanced to S.DISABLED)).alert)
+    }
+
+    @Test fun temporarilyHiddenUnknownAlertCanReturnSilently() {
+        val prior = setOf(revanced)
+        val plan = AutostartAlert.plan(prior, emptySet(), mapOf(revanced to S.DISABLED), prior)
+        assertTrue(plan.alert.isEmpty())
+        assertEquals(prior, plan.recoverSilently)
+        val dismissed = AutostartAlert.plan(prior, emptySet(), mapOf(revanced to S.DISABLED))
+        assertTrue(dismissed.recoverSilently.isEmpty())
+    }
+    @Test fun staleOrForeignPackageCannotRouteToOtherApps() {
+        assertTrue(NotificationRouting.allowed(google, "com.guard.app", setOf(google, revanced)))
+        assertTrue(NotificationRouting.allowed(revanced, "com.guard.app", setOf(google, revanced)))
+        assertTrue(NotificationRouting.allowed("com.guard.app", "com.guard.app", emptySet()))
+        assertFalse(NotificationRouting.allowed(google, "com.guard.app", setOf(revanced)))
+        assertFalse(NotificationRouting.allowed("bad package", "com.guard.app", setOf("bad package")))
     }
     @Test fun offListIgnoresUnknownAndUninstalled() {
         val state = GuardUiState(selfAutostart = S.DISABLED, providers = listOf(

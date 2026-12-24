@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.os.Build
-import android.widget.Toast
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -23,6 +22,16 @@ internal object UpdateChecker {
     /** Android 14+ refuses this app's targetSdk 22 unless ADB passes --bypass-low-target-sdk-block. */
     val canInstallInApp get() = Build.VERSION.SDK_INT < 34
     const val ACTION_INSTALL_RESULT = "com.slowbuild.hyperoscustom.UPDATE_INSTALL_RESULT"
+    private const val PREF_INSTALL_FAILURE = "update_install_failure_message"
+    fun recordInstallFailure(context: Context, message: String) {
+        SettingsGuard.prefs(context).edit().putString(PREF_INSTALL_FAILURE, message).apply()
+    }
+    fun takeInstallFailure(context: Context): String? {
+        val prefs = SettingsGuard.prefs(context)
+        val message = prefs.getString(PREF_INSTALL_FAILURE, null) ?: return null
+        prefs.edit().remove(PREF_INSTALL_FAILURE).apply()
+        return message
+    }
     data class Release(val version: String, val url: String, val apkUrl: String? = null, val sha256: String? = null, val size: Long = 0)
     enum class Failure { NO_APK, NO_CHECKSUM, NETWORK, MISMATCH }
     sealed class Download { class Ok(val file: File) : Download(); class Fail(val reason: Failure) : Download() }
@@ -125,8 +134,8 @@ internal class UpdateInstallReceiver : BroadcastReceiver() {
                 context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
             PackageInstaller.STATUS_SUCCESS, PackageInstaller.STATUS_FAILURE_ABORTED -> Unit
-            else -> Toast.makeText(context, context.getString(R.string.ui_update_install_failed,
-                intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE).orEmpty()), Toast.LENGTH_LONG).show()
+            else -> UpdateChecker.recordInstallFailure(context, context.getString(R.string.ui_update_install_failed,
+                intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE).orEmpty()))
         }
     }
 }

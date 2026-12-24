@@ -40,6 +40,9 @@ internal object DiagnosticReport {
             appendLine("Other protected apps: ${state.protectedApps.size}")
             appendLine()
             appendLine("Protection enabled: ${yes(state.enabled)} · service running: ${yes(state.running)} · foreground: ${yes(state.foreground)}")
+            appendLine("Game allowlist opt-in: ${yes(state.gameAllowlistEnabled)} · verified ROM: ${yes(state.gameAllowlistSupported)}")
+            appendLine("Game allowlist membership: ${state.gameAllowlistPresent?.let(::yes) ?: "unverified"}")
+            known.forEach { appendLine("Provider ${it.packageName}: Android Doze exemption=${it.dozeExempt?.let(::yes) ?: "unverified"}") }
             appendLine("Observer problem: ${state.observerError ?: "none"}")
             appendLine("Monitoring verified: ${yes(state.monitoringVerified)}")
             appendLine("Last check: ${time(state.lastCheck)} (ok=${yes(state.lastCheckSucceeded)})")

@@ -24,7 +24,8 @@ class CompactLayoutTest {
             }
         }
         compose.onNodeWithTag("guard_headline").assertIsDisplayed()
-        compose.onNodeWithTag("quick_protect").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("dashboard_scroll").performScrollToNode(hasTestTag("quick_protect"))
+        compose.onNodeWithTag("quick_protect").assertIsDisplayed()
         compose.onNodeWithTag("dashboard_scroll").performScrollToNode(hasTestTag("advanced_options"))
         compose.onNodeWithTag("advanced_options").performClick()
         compose.onNodeWithTag("back").assertIsDisplayed().performClick()

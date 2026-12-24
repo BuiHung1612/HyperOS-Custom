@@ -1,10 +1,10 @@
 # HyperOS Custom
 
-A HyperOS utility by **HUNGBUI / Slowbuild**. Written in **Kotlin** with **Jetpack Compose / Material 3**. Package: `com.slowbuild.hyperoscustom`; version `1.0.8`. The interface is English only.
+A HyperOS utility by **HUNGBUI / Slowbuild**. Written in **Kotlin** with **Jetpack Compose / Material 3**. Package: `com.slowbuild.hyperoscustom`; version `1.0.9`. The interface is English only.
 
 <img src="docs/app-icon.png" width="128" alt="HyperOS Custom icon" />
 
-The home screen shows a status card with **Enable protection / Check & repair**, a tappable **Next** line that takes you straight to the step that is left, and a grid of cards: **Push service**, **Protected apps** and **Advanced options**. Tap a card to open its screen. The theme is plain black / white (or follow the system), with a quick switch in the top-right corner. **Advanced options** holds the manual switches, history, whitelist, reconnect, app scan, key/package configuration and **Check for updates**. Permissions that need your confirmation still open the system page; the app cannot turn Autostart on for you: use the Autostart button, which opens the switch in App info.
+The dashboard separates selected providers, actual whitelist membership, Autostart, permissions and service status. It presents one primary action for the current state, with protected-app and Advanced options cards. Light, dark and system themes are supported. Check results and background errors appear inline; successful background checks are silent. Explicit actions such as saving configuration use a themed top toast. Advanced options groups monitoring, permission and battery guidance, history, tools, and updates. Permission screens are opened for the user to configure; the app cannot enable Autostart itself.
 
 ## Notification protection
 
@@ -15,8 +15,10 @@ The home screen shows a status card with **Enable protection / Check & repair**,
 - After a write it reads the value back and only reports success when the packages to protect and the original packages are still there.
 - Configuration, service state and Autostart of the guard and the providers are told apart. The last check, last successful check, last successful repair and last error (with the time it happened) are saved; the error history is not cleared when a later run recovers.
 - "Monitoring verified" requires a running service, write permission, a successful whitelist check, and at least one selected push provider, with the guard and selected providers verified. Other protected apps have their own warnings. It does **not** prove that notifications arrive end to end.
-- **Autostart alert**: while protection is on, the guard posts a high-priority notification (its own channel) when Autostart for the guard or a configured package turns off. It does not count an alert blocked by notification settings as delivered. When some apps recover, the alert silently updates and still opens a package needing attention. The home card also shows an **Open Autostart switch** button for every app whose Autostart reads as off (Unknown is never treated as off).
+- **Autostart alert**: while protection is on, the guard posts a high-priority notification (its own channel) when Autostart for the guard or a configured package turns off. It does not count an alert blocked by notification settings as delivered. Each affected package has its own alert and exact App info destination; recovery removes that package’s alert. The home card also shows an **Open Autostart switch** button for every app whose Autostart reads as off (Unknown is never treated as off).
 - The Autostart button opens **App info of the exact package**. On a K70 Pro / HyperOS 3 that page has the Autostart switch; the Permissions page does not.
+
+- **Optional Greezer allowlist**: opt in on the verified Redmi K70 Pro / HyperOS 3.0.307.0.WNMCNXM build. It is a separate layer from MILLET; other ROMs are not written. The app offers PowerKeeper and Doze settings guidance rather than claiming access to their private policies. See [Greezer and PowerKeeper investigation](docs/GREEZER_OPTIONAL.md).
 
 ## Shortcuts, backup and reports
 
@@ -27,7 +29,7 @@ The home screen shows a status card with **Enable protection / Check & repair**,
 
 ## Resources and limits
 
-The service watches **one key** with a ContentObserver. The fallback check every 30 minutes uses a coroutine delay and **does not wake the device**. There are no wake locks and no periodic app scans. The network is only used for the update check (see below): at most once every 24 hours when the app opens, and when you tap the check button. The notification updates only when its content or state changes. App scanning runs only when you ask for it.
+The service watches the configured MILLET key and the optional Greezer key when enabled, using ContentObserver. It renews the observer at bounded intervals and checks actual membership on existing unlocked-screen polls; only missing entries trigger repair. Automatic writes are limited to one attempt per key per 30 seconds. PowerKeeper may regenerate MILLET, so protection is not permanent. The fallback check every 30 minutes uses a coroutine delay and **does not wake the device**. There are no wake locks and no periodic app scans. The network is only used for the update check (see below): periodically when the app opens, and when you tap the check button. The notification updates only when its content or state changes. App scanning runs only when you ask for it.
 
 The UI updates on preference and lifecycle changes and service state; there is no polling loop every few seconds. When the UI is hidden the collection loop stops. Release builds use R8 and resource shrinking.
 
@@ -40,7 +42,7 @@ The app keeps `targetSdk 22` because Android rejects writes to Xiaomi's private 
 
 ## Updates
 
-**Advanced options → Check for updates** asks GitHub Releases of this repository for the latest release; the app also checks on its own at most once every 24 hours when it opens. When a newer version exists a banner appears on the status card; choose **Download and install**. On Android 14+ the system blocks in-app installs of this app because of its `targetSdk 22`, so the dialog only links to the release notes; update over ADB as described above.
+**Advanced options → Check for updates** asks GitHub Releases of this repository for the latest release; the app also checks automatically when it opens if its previous successful check is older than 24 hours. When a newer version exists a banner appears on the status card; choose **Download and install**. On Android 14+ the system blocks in-app installs of this app because of its `targetSdk 22`, so the dialog only links to the release notes; update over ADB as described above.
 
 - It only downloads from `github.com` over HTTPS. A release must have an `.apk` asset with the SHA-256 that GitHub publishes (the `digest` field); the download is compared against it before installing, and a missing or wrong checksum means nothing is installed.
 - Android does the install and asks you to confirm. Android only accepts an update signed with the **same key** as the installed app, so keep the release signing key fixed. If the system asks, allow "Install unknown apps" for HyperOS Custom.
