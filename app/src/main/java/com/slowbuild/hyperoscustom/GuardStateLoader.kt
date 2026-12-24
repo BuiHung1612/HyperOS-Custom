@@ -2,6 +2,7 @@ package com.slowbuild.hyperoscustom
 
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.PowerManager
 
 /** Builds the dashboard state from system and preference reads; blocking, call off the main thread. */
 internal object GuardStateLoader {
@@ -15,7 +16,9 @@ internal object GuardStateLoader {
             val status = if (app?.enabled == true) AutostartStatusReader.check(context, pkg, app.uid)
                 else AutostartStatusReader.Status.UNKNOWN
             return GuardedApp(pkg, app?.let { pm.getApplicationLabel(it).toString() } ?: pkg, app?.enabled == true,
-                status, pkg in packages)
+                status, pkg in packages, if (app?.enabled == true) try {
+                    context.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(pkg)
+                } catch (_: RuntimeException) { null } else null)
         }
         val prefs = SettingsGuard.prefs(context)
         val stopHistory = LastStop.history(context)
@@ -38,6 +41,10 @@ internal object GuardStateLoader {
             lastError = prefs.getString(SettingsGuard.LAST_ERROR, null),
             lastStop = stopHistory.firstOrNull(),
             stopHistory = stopHistory,
+            gameAllowlistEnabled = SettingsGuard.gameAllowlistEnabled(context),
+            gameAllowlistSupported = SettingsGuard.gameAllowlistSupported(context),
+            gameAllowlistPresent = if (SettingsGuard.gameAllowlistEnabled(context))
+                SettingsGuard.gameAllowlistPresent(context, config.pushProviders) else null,
         )
     }
 }

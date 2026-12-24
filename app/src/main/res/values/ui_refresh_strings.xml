@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_switch_light">Switch to light theme</string>
+    <string name="ui_switch_dark">Switch to dark theme</string>
+    <string name="ui_checks_passed">Checks passed</string>
+    <string name="ui_finish_setup_action">Grant access &amp; continue</string>
+    <string name="ui_setup_permission_explained">Allow Modify system settings to enable whitelist monitoring. This does not verify notification delivery.</string>
+    <string name="ui_provider_needed">Choose an installed push service first. Only the providers you select are monitored as push services.</string>
+    <string name="ui_whitelist_title">Whitelist entries</string>
+    <string name="ui_entries_present">Present</string>
+    <string name="ui_entries_missing">Missing</string>
+    <string name="ui_entry_unknown">Not verified</string>
+    <string name="ui_autostart_title">Autostart</string>
+    <string name="ui_push_services_title">Push services</string>
+    <string name="ui_provider_manage">Choose Google Play services or microG</string>
+    <string name="ui_apps_selected">%1$d selected</string>
+    <string name="ui_apps_entries">%1$d of %2$d selected entries present in whitelist</string>
+    <string name="ui_attention_title">Autostart needs review</string>
+    <string name="ui_monitoring_controls">Monitoring controls</string>
+    <string name="ui_permissions_title">Permissions &amp; background policy</string>
+    <string name="ui_modify_granted_summary">Modify settings granted</string>
+    <string name="ui_modify_missing_summary">Modify settings not granted</string>
+    <string name="ui_background_subtitle">Greezer, battery settings and Doze status</string>
+    <string name="ui_check_history_summary">Last check: %1$s</string>
+    <string name="ui_selected_count">%1$d selected</string>
+    <string name="ui_no_apps_listed">No apps to show yet. Turn on Show all apps for other apps.</string>
+    <string name="ui_no_matching_apps">No matching apps</string>
+    <string name="ui_scan_review">%1$d need review</string>
+    <string name="ui_fcm_candidates">Detected apps you have not selected</string>
+    <string name="ui_powerkeeper_guidance">Open battery settings or App info if this ROM does not expose the direct screen. Choose No restrictions when it is available. The guard cannot verify or change the private PowerKeeper policy here.</string>
+    <string name="ui_open_battery_guidance">Open app battery settings or App info</string>
+    <string name="ui_settings_target_removed">This app is no longer selected for monitoring.</string>
+    <string name="ui_app_settings_unavailable">Android could not open settings for %1$s.</string>
+    <string name="ui_doze_settings_unavailable">This ROM does not expose the Android battery optimization screen.</string>
+    <string name="ui_battery_app_info_fallback">Opened App info instead. This ROM does not expose the direct battery policy screen; No restrictions has not been verified.</string>
+    <string name="ui_app_info">App info</string>
+    <string name="ui_apps_unavailable">%1$d selected apps not installed or disabled</string>
+    <string name="ui_scan_failed">Could not load installed apps. You can retry without losing your selection.</string>
+    <string name="ui_try_again">Try again</string>
+    <string name="ui_check_entries_changed">Whitelist entries have changed since the last successful check. Check and repair again.</string>
+    <string name="ui_manual_check_success">Whitelist check passed · %1$s</string>
+</resources>

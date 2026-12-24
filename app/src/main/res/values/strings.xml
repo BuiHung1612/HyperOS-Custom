@@ -32,12 +32,13 @@
     <string name="write_rejected">System rejected the write</string>
     <string name="notification_channel_name">HyperOS Custom protection</string>
     <string name="notification_channel_description">Low-priority notification used to keep automatic FCM protection reliable</string>
-    <string name="notification_active">Service running · whitelist checked</string>
+    <string name="notification_active">Service running · last whitelist check passed</string>
     <string name="whitelist_missing">Whitelist key is absent. Compatibility is unknown; no value was written. Check this ROM.</string>
     <string name="whitelist_empty">Whitelist is empty. Compatibility is unknown; no value was written. Check this ROM.</string>
     <string name="whitelist_read_failed">Cannot read whitelist. No repair confirmed; check ROM compatibility and permissions.</string>
     <string name="whitelist_write_failed">Whitelist write failed. No repair confirmed.</string>
     <string name="whitelist_changed_externally">The whitelist changed during the check. Nothing was overwritten; try again.</string>
+    <string name="whitelist_write_deferred">A required entry was removed. Automatic repair is rate-limited; the next eligible check will retry.</string>
     <string name="whitelist_verify_failed">Whitelist read-back did not confirm the update. No repair confirmed.</string>
     <string name="invalid_package">Invalid package name. No value was written.</string>
     <string name="autostart_warning">Autostart disabled or partially enabled: %1$s. Open its settings and check Autostart.</string>
@@ -54,7 +55,7 @@
     <string name="service_status">Guard service</string>
     <string name="never">Never</string>
     <string name="no_error">None</string>
-    <string name="observer_failed">Cannot watch whitelist changes. Only the fallback check is available.</string>
+    <string name="observer_failed">Observer unavailable. Screen-on checks and the passive fallback are still active.</string>
     <string name="service_start_failed">Service could not start: %1$s</string>
     <string name="whitelist_unsupported">Unrecognized whitelist format. No repair confirmed; check ROM compatibility.</string>
     <string name="ui_save">Save</string>
@@ -64,4 +65,22 @@
     <string name="ui_next_enable">Next: tap the button to turn protection on.</string>
     <string name="ui_next_autostart">Next: turn on Autostart for %1$s.</string>
     <string name="ui_next_check_autostart">Next: make sure Autostart is on for %1$s. The app cannot read it on this ROM.</string>
+    <string name="advanced_background_title">Optional background protection</string>
+    <string name="game_allowlist_title">Extra Greezer game allowlist</string>
+    <string name="game_allowlist_summary">Experimental, verified ROM only. Maintains the selected push providers in Xiaomi’s underscore-separated game list. Off stops monitoring; existing entries are retained.</string>
+    <string name="game_allowlist_status">Extra allowlist</string>
+    <string name="game_allowlist_unsupported">Not verified on this ROM</string>
+    <string name="game_allowlist_off">Off</string>
+    <string name="game_allowlist_present">All selected providers present</string>
+    <string name="game_allowlist_not_verified">Not verified</string>
+    <string name="game_allowlist_check_result">%1$s · Extra Greezer: %2$s (%3$s)</string>
+    <string name="powerkeeper_title">PowerKeeper battery policy</string>
+    <string name="powerkeeper_summary">Open Xiaomi’s per-app battery settings and choose No restrictions when available. On the verified ROM, Play Store No restrictions disables a separate Google network limiter. No automatic private database changes.</string>
+    <string name="powerkeeper_open">Open battery settings</string>
+    <string name="play_store_title">Google Play Store</string>
+    <string name="smartpower_title">SmartPower / Android Doze</string>
+    <string name="smartpower_summary">SmartPower also reads PowerKeeper’s No restrictions policy directly. These indicators show only Android Doze exemption from idling, not SmartPower hibernation membership or push delivery.</string>
+    <string name="doze_exempt">Doze exempt</string>
+    <string name="doze_not_exempt">Doze not exempt</string>
+    <string name="doze_settings_title">Open battery optimization settings</string>
 </resources>

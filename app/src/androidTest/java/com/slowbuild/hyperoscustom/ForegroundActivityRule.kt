@@ -11,8 +11,9 @@ class ForegroundActivityRule : TestRule {
     override fun apply(base: Statement, description: Description) = object : Statement() {
         override fun evaluate() {
             val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+            val pkg = InstrumentationRegistry.getInstrumentation().targetContext.packageName
             val command = "am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER " +
-                "-n com.slowbuild.hyperoscustom/.UiTestActivity"
+                "-n $pkg/com.slowbuild.hyperoscustom.UiTestActivity"
             ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand(command)).use { it.readBytes() }
             base.evaluate()
         }

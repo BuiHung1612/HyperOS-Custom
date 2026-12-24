@@ -19,8 +19,8 @@ android {
         minSdk 24
         targetSdk 22
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
-        versionCode 10
-        versionName "1.0.8"
+        versionCode 11
+        versionName "1.0.9"
     }
 
     signingConfigs {
@@ -35,6 +35,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Explicit local QA only: test on a real HyperOS device alongside the signed release.
+            if (project.findProperty('qaSideBySide') == 'true') applicationIdSuffix '.qa'
+        }
         release {
             // Phones only: drop x86/x86_64 emulator libs (debug keeps them for emulators).
             ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' }
@@ -76,5 +80,7 @@ dependencies {
     androidTestImplementation platform('androidx.compose:compose-bom:2025.06.01')
     androidTestImplementation 'androidx.compose.ui:ui-test-junit4'
     androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+    // Espresso 3.5 uses a removed hidden InputManager method on Android 16.1+.
+    androidTestImplementation 'androidx.test.espresso:espresso-core:3.7.0'
     debugImplementation 'androidx.compose.ui:ui-test-manifest'
 }

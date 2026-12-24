@@ -21,13 +21,17 @@ internal fun HyperOsCustomTheme(mode: String = "system", content: @Composable ()
     // Pure black / pure white, neutral greys only: no brand tint.
     val colors = if (dark) darkColorScheme(primary = Color.White, onPrimary = Color.Black,
         primaryContainer = Color(0xFF1F1F1F), onPrimaryContainer = Color.White,
-        background = Color.Black, surface = Color(0xFF0E0E0E), surfaceVariant = Color(0xFF1A1A1A),
+        background = Color.Black, onBackground = Color(0xFFF2F2F2),
+        inverseSurface = Color(0xFFF2F2F2), inverseOnSurface = Color(0xFF111111), inversePrimary = Color(0xFF111111),
+        surface = Color(0xFF0E0E0E), surfaceVariant = Color(0xFF1A1A1A),
         onSurface = Color(0xFFF2F2F2), onSurfaceVariant = Color(0xFF9A9A9A), outlineVariant = Color(0xFF262626),
         surfaceContainerHigh = Color(0xFF161616), surfaceContainerHighest = Color(0xFF1F1F1F), surfaceContainer = Color(0xFF0E0E0E),
         outline = Color(0xFF4D4D4D))
         else lightColorScheme(primary = Color(0xFF111111), onPrimary = Color.White,
             primaryContainer = Color(0xFFEDEDED), onPrimaryContainer = Color(0xFF111111),
-            background = Color.White, surface = Color(0xFFF6F6F6), surfaceVariant = Color(0xFFEDEDED),
+            background = Color.White, onBackground = Color(0xFF111111),
+            inverseSurface = Color(0xFF111111), inverseOnSurface = Color.White, inversePrimary = Color.White,
+            surface = Color(0xFFF6F6F6), surfaceVariant = Color(0xFFEDEDED),
             onSurface = Color(0xFF111111), onSurfaceVariant = Color(0xFF6B6B6B), outlineVariant = Color(0xFFE2E2E2),
             surfaceContainerHigh = Color.White, surfaceContainerHighest = Color(0xFFEDEDED), surfaceContainer = Color(0xFFF6F6F6),
             outline = Color(0xFF9A9A9A))
