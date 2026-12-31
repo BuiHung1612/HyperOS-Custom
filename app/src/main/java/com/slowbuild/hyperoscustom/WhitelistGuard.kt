@@ -9,10 +9,12 @@ internal object WhitelistGuard {
     }
     enum class State {
         PRESENT, REPAIRED, MISSING, EMPTY, UNSUPPORTED_FORMAT, READ_FAILED, PERMISSION_DENIED,
-        WRITE_REJECTED, WRITE_FAILED, VERIFY_FAILED, INVALID_PACKAGE, CHANGED_EXTERNALLY, WRITE_DEFERRED
+        WRITE_REJECTED, WRITE_FAILED, VERIFY_FAILED, INVALID_PACKAGE, CHANGED_EXTERNALLY, WRITE_DEFERRED,
+        /** Entries were already present; the value was only touched so the framework loads it. */
+        RELOADED
     }
     data class Outcome(val state: State, val value: String?) {
-        val success get() = state == State.PRESENT || state == State.REPAIRED
+        val success get() = state == State.PRESENT || state == State.REPAIRED || state == State.RELOADED
         val changed get() = state == State.REPAIRED
     }
     private val packagePattern = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")

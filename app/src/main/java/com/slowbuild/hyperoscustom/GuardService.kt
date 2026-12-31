@@ -25,7 +25,8 @@ class GuardService : Service() {
         private const val ACTION_CHECK = "com.slowbuild.hyperoscustom.CHECK_NOW"
         private const val EXPECTS_FOREGROUND = "expects_foreground"
         private const val FALLBACK_INTERVAL_MS = 30L * 60 * 1000
-        private const val SCREEN_ON_POLL_MS = 30_000L
+        // Mostly for Autostart, which has no callback; whitelist changes arrive through WhitelistWatchJob.
+        private const val SCREEN_ON_POLL_MS = 60_000L
         private const val SETTINGS_POLL_MS = 5_000L
         private const val SETTINGS_WATCH_MS = 120_000L
         private const val AUTOMATIC_WRITE_INTERVAL_MS = 30_000L
@@ -85,6 +86,7 @@ class GuardService : Service() {
     private var manualInFlight = false
     private var fallbackJob: Job? = null
     private var observerDebounce: Job? = null
+    private var deferredRetry: Job? = null
     private var screenPollJob: Job? = null
     private var screenReceiver: BroadcastReceiver? = null
     private var observer: ContentObserver? = null
@@ -108,16 +110,22 @@ class GuardService : Service() {
             if (keepForeground || intent?.getBooleanExtra(EXPECTS_FOREGROUND, false) == true) applyExecutionMode(true)
             if (!keepForeground) applyExecutionMode(false)
             if (!enabled) {
+                WhitelistWatchJob.cancel(this)
                 mutableRuntime.value = RuntimeState()
                 if (manual) requests.request(manual = true)
                 else if (!manualInFlight && !requests.hasPendingManual) stopSelf(startId)
                 return START_NOT_STICKY
             }
-            registerObserver()
+            // Every start (including the system-side whitelist trigger) also heals dropped registrations.
+            registerObserver(refresh = true)
             registerScreenWatch()
             mutableRuntime.value = runtime.value.copy(running = true)
             if (fallbackJob == null) fallbackJob = scope.launch {
-                runFallbackLoop(FALLBACK_INTERVAL_MS) { requests.request() }
+                runFallbackLoop(FALLBACK_INTERVAL_MS) {
+                    requests.request()
+                    registerObserver(refresh = true)
+                    registerScreenWatch()
+                }
             }
             requests.request(manual = manual)
             return START_STICKY
@@ -146,19 +154,20 @@ class GuardService : Service() {
         }
     }
 
+    /** Always registers again: a ROM can drop the receiver, and without it the screen poll never restarts. */
     private fun registerScreenWatch() {
-        if (screenReceiver == null) {
-            val receiver = object : BroadcastReceiver() {
-                override fun onReceive(context: Context?, intent: Intent?) {
-                    when (intent?.action) {
-                        Intent.ACTION_SCREEN_ON -> { registerObserver(refresh = true); requests.request(); startScreenPoll() }
-                        Intent.ACTION_SCREEN_OFF -> { screenPollJob?.cancel(); screenPollJob = null }
-                    }
+        screenReceiver?.let { try { unregisterReceiver(it) } catch (_: RuntimeException) {} }
+        screenReceiver = null
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                when (intent?.action) {
+                    Intent.ACTION_SCREEN_ON -> { registerObserver(refresh = true); requests.request(); startScreenPoll() }
+                    Intent.ACTION_SCREEN_OFF -> { screenPollJob?.cancel(); screenPollJob = null }
                 }
             }
-            registerReceiver(receiver, IntentFilter().apply { addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF) })
-            screenReceiver = receiver
         }
+        registerReceiver(receiver, IntentFilter().apply { addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF) })
+        screenReceiver = receiver
         if (getSystemService(PowerManager::class.java)?.isInteractive == true) startScreenPoll()
     }
 
@@ -182,7 +191,7 @@ class GuardService : Service() {
                     SettingsGuard.repair(this@GuardService, allowWrite = { key ->
                         writeThrottle.acquire(key, SystemClock.elapsedRealtime(), request.manual)
                     }, stillRequested = ::stillRequested) else null
-                if (repair?.changed == true && stillRequested()) FcmReconnect.kick(this@GuardService)
+                if (repair?.reconnectNeeded == true && stillRequested()) FcmReconnect.kick(this@GuardService)
                 repair to if (SettingsGuard.isProtectionEnabled(this@GuardService)) readAutostart() else null
             }
             if (request.manual && repair != null) mutableManualResult.tryEmit(InlineCheckFeedback(
@@ -193,6 +202,13 @@ class GuardService : Service() {
                 // A dropped registration cannot be observed through a public API. Renew the
                 // subscription after suspected drift, with the same bounded registration rate.
                 if (repair.driftObserved) registerObserver(refresh = true)
+                // Back-to-back app updates make PowerKeeper drop entries again inside the write interval. Without
+                // this single retry the list would stay broken until the next poll, 30 minutes with the screen off.
+                if (repair.deferred && deferredRetry?.isActive != true) deferredRetry = scope.launch {
+                    delay(AUTOMATIC_WRITE_INTERVAL_MS)
+                    deferredRetry = null
+                    requests.request()
+                }
             }
             updateAutostart(snapshot)
         } catch (e: RuntimeException) {
@@ -240,15 +256,14 @@ class GuardService : Service() {
     }
 
     private fun registerObserver(refresh: Boolean = false) {
-        val keys = setOf(SettingsGuard.getConfiguredKey(this)) +
-            if (SettingsGuard.gameAllowlistEnabled(this) && SettingsGuard.gameAllowlistSupported(this))
-                setOf(GameAllowlistGuard.KEY) else emptySet()
+        val keys = SettingsGuard.watchedKeys(this)
         val now = SystemClock.elapsedRealtime()
         if (keys == observedKeys) {
             val interval = if (observer == null || refresh) OBSERVER_RETRY_MS else OBSERVER_REFRESH_MS
             if (now - lastObserverAttempt < interval) return
         }
         lastObserverAttempt = now
+        WhitelistWatchJob.schedule(this)
         observedKeys = keys
         observer?.let { try { contentResolver.unregisterContentObserver(it) } catch (_: RuntimeException) {} }
         val next = object : ContentObserver(Handler(Looper.getMainLooper())) {

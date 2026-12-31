@@ -9,15 +9,22 @@ internal object GameAllowlistGuard {
     private fun validPackage(pkg: String) = '_' !in pkg && WhitelistGuard.isValidPackage(pkg)
     private fun parse(value: String?): List<String>? {
         if (value.isNullOrEmpty()) return emptyList()
-        // Firmware splits on "_" without trimming. Reject ambiguous tokens; never normalize OEM entries.
-        return value.split('_').takeIf { it.all(::validPackage) }
+        // Firmware splits on "_" without trimming, and Java's split drops trailing empty tokens.
+        // Reject every other ambiguous token; never normalize OEM entries.
+        val entries = value.trimEnd('_')
+        if (entries.isEmpty()) return emptyList()
+        return entries.split('_').takeIf { it.all(::validPackage) }
     }
     fun containsAll(value: String?, required: Set<String>): Boolean? {
         if (required.isEmpty() || !required.all(::validPackage)) return null
         return parse(value)?.containsAll(required)
     }
 
-    fun repair(store: WhitelistGuard.Store, required: Set<String>, supported: Boolean,
+    /**
+     * The framework loads this key only from its observer, not at boot, and an unchanged PUT does not notify.
+     * [reload] therefore toggles one trailing "_": the stored string changes, the membership does not.
+     */
+    fun repair(store: WhitelistGuard.Store, required: Set<String>, supported: Boolean, reload: Boolean = false,
         allowWrite: () -> Boolean = { true }): WhitelistGuard.Outcome {
         fun outcome(state: WhitelistGuard.State, value: String?) = WhitelistGuard.Outcome(state, value)
         if (!supported) return outcome(WhitelistGuard.State.UNSUPPORTED_FORMAT, null)
@@ -28,9 +35,10 @@ internal object GameAllowlistGuard {
         }
         val old = parse(initial) ?: return outcome(WhitelistGuard.State.UNSUPPORTED_FORMAT, initial)
         val missing = required - old.toSet()
-        if (missing.isEmpty()) return outcome(WhitelistGuard.State.PRESENT, initial)
+        if (missing.isEmpty() && !reload) return outcome(WhitelistGuard.State.PRESENT, initial)
         // Only this verified key may be initialized when absent/empty, after an explicit opt-in.
-        val next = (old + missing).joinToString("_")
+        val next = if (missing.isNotEmpty()) (old + missing).joinToString("_")
+            else if (initial.orEmpty().endsWith('_')) initial.orEmpty().dropLast(1) else initial + "_"
         try {
             if (!store.canWrite()) return outcome(WhitelistGuard.State.PERMISSION_DENIED, initial)
         } catch (_: RuntimeException) {
@@ -40,7 +48,9 @@ internal object GameAllowlistGuard {
             return outcome(WhitelistGuard.State.READ_FAILED, initial)
         }
         if (beforeWrite != initial) return outcome(WhitelistGuard.State.CHANGED_EXTERNALLY, beforeWrite)
-        if (!allowWrite()) return outcome(WhitelistGuard.State.WRITE_DEFERRED, beforeWrite)
+        // A throttled reload is retried by the next check; the entries themselves are present.
+        if (!allowWrite()) return outcome(if (missing.isEmpty()) WhitelistGuard.State.PRESENT
+            else WhitelistGuard.State.WRITE_DEFERRED, beforeWrite)
         try {
             if (!store.write(next)) return outcome(WhitelistGuard.State.WRITE_REJECTED, initial)
         } catch (_: RuntimeException) {
@@ -48,8 +58,8 @@ internal object GameAllowlistGuard {
         }
         return try {
             val verified = store.read()
-            outcome(if (parse(verified)?.containsAll(old + missing) == true)
-                WhitelistGuard.State.REPAIRED else WhitelistGuard.State.VERIFY_FAILED, verified)
+            outcome(if (parse(verified)?.containsAll(old + missing) != true) WhitelistGuard.State.VERIFY_FAILED
+                else if (missing.isEmpty()) WhitelistGuard.State.RELOADED else WhitelistGuard.State.REPAIRED, verified)
         } catch (_: RuntimeException) {
             outcome(WhitelistGuard.State.READ_FAILED, null)
         }
