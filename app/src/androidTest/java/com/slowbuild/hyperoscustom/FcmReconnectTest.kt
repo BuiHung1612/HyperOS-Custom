@@ -17,11 +17,11 @@ class FcmReconnectTest {
     private class RecordingContext(base: Context, private val prefs: SharedPreferences) : ContextWrapper(base) {
         val attempts = mutableListOf<Pair<String?, String?>>()
         val blockedTargets = mutableSetOf<String>()
-        var blockedAction: String? = null
+        val blockedActions = mutableSetOf<String>()
         override fun getSharedPreferences(name: String, mode: Int) = prefs
         override fun sendBroadcast(intent: Intent) {
             attempts += intent.`package` to intent.action
-            if (intent.`package` in blockedTargets || intent.action == blockedAction) throw SecurityException("ROM blocked")
+            if (intent.`package` in blockedTargets || intent.action in blockedActions) throw SecurityException("ROM blocked")
         }
     }
     private fun context(required: String?): RecordingContext {
@@ -41,7 +41,9 @@ class FcmReconnectTest {
         for (provider in listOf(null, " , ", SettingsGuard.GMS, "${SettingsGuard.MICROG}, ${SettingsGuard.GMS}")) {
             val context = context(provider)
             assertTrue(FcmReconnect.kick(context))
-            assertEquals(listOf(SettingsGuard.GMS, "com.google.android.gsf").flatMap { target ->
+            assertEquals(listOf("android" to "com.xiaomi.mipush.REFRESH_WHITE_LIST_ACTION",
+                SettingsGuard.GMS to "com.google.android.intent.action.GCM_RECONNECT") +
+                listOf(SettingsGuard.GMS, "com.google.android.gsf").flatMap { target ->
                 listOf("GTALK_HEARTBEAT", "MCS_HEARTBEAT").map { action ->
                     target to "com.google.android.intent.action.$action"
                 }
@@ -52,8 +54,8 @@ class FcmReconnectTest {
         for (target in listOf(SettingsGuard.GMS, "com.google.android.gsf")) {
             val context = context(SettingsGuard.GMS).apply { blockedTargets += target }
             assertTrue(FcmReconnect.kick(context))
-            assertEquals(3, context.attempts.size)
-            assertEquals(1, context.attempts.count { it.first == target })
+            assertEquals(5, context.attempts.size)
+            assertEquals(if (target == SettingsGuard.GMS) 2 else 1, context.attempts.count { it.first == target })
         }
     }
     @Test fun allBlockedTargetsReturnFalseWithoutThrowing() {
@@ -61,13 +63,13 @@ class FcmReconnectTest {
             blockedTargets += listOf(SettingsGuard.GMS, "com.google.android.gsf")
         }
         assertFalse(FcmReconnect.kick(context))
-        assertEquals(2, context.attempts.size)
+        assertEquals(4, context.attempts.size) // A thaw alone is not a reconnect request.
     }
     @Test fun secondBroadcastFailureDoesNotClaimACompletedRequest() {
         val context = context(SettingsGuard.GMS).apply {
-            blockedAction = "com.google.android.intent.action.MCS_HEARTBEAT"
+            blockedActions += listOf("MCS_HEARTBEAT", "GCM_RECONNECT").map { "com.google.android.intent.action.$it" }
         }
         assertFalse(FcmReconnect.kick(context))
-        assertEquals(4, context.attempts.size)
+        assertEquals(6, context.attempts.size)
     }
 }

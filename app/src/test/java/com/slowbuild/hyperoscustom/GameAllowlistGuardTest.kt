@@ -49,7 +49,7 @@ class GameAllowlistGuardTest {
         assertEquals("org.example.game_org.example.game_app.revanced.android.gms_com.google.android.gms", store.value)
     }
     @Test fun ambiguousAndUnsupportedFormatNeverWritten() {
-        for (value in listOf("com.app.one,com.app.two", "com.app.one_ com.app.two", "com.app.one__com.app.two", "com.app.one_")) {
+        for (value in listOf("com.app.one,com.app.two", "com.app.one_ com.app.two", "com.app.one__com.app.two", "_com.app.one")) {
             val store = Store(value)
             assertEquals(WhitelistGuard.State.UNSUPPORTED_FORMAT, GameAllowlistGuard.repair(store, required, true).state)
             assertEquals(0, store.writes)
@@ -58,6 +58,32 @@ class GameAllowlistGuardTest {
         assertEquals(WhitelistGuard.State.INVALID_PACKAGE, GameAllowlistGuard.repair(store, setOf("com.app_name.x"), true).state)
         assertEquals(WhitelistGuard.State.INVALID_PACKAGE, GameAllowlistGuard.repair(store, emptySet(), true).state)
         assertEquals(0, store.writes)
+    }
+    @Test fun trailingUnderscoreFromReloadIsNotAnEntry() {
+        val healthy = Store(required.joinToString("_") + "_")
+        assertEquals(WhitelistGuard.State.PRESENT, GameAllowlistGuard.repair(healthy, required, true).state)
+        assertEquals(0, healthy.writes)
+        val partial = Store("org.example.game_")
+        assertTrue(GameAllowlistGuard.repair(partial, required, true).changed)
+        assertEquals("org.example.game_" + required.joinToString("_"), partial.value)
+    }
+    @Test fun reloadChangesTheStoredValueButNeverTheMembership() {
+        val original = "org.example.game_" + required.joinToString("_")
+        val store = Store(original)
+        for (expected in listOf(original + "_", original)) {
+            val outcome = GameAllowlistGuard.repair(store, required, true, reload = true)
+            assertEquals(WhitelistGuard.State.RELOADED, outcome.state)
+            assertTrue(outcome.success)
+            assertFalse(outcome.changed)
+            assertEquals(expected, store.value)
+        }
+        // A missing provider is a real repair, which notifies the framework by itself.
+        val missing = Store("org.example.game")
+        assertEquals(WhitelistGuard.State.REPAIRED, GameAllowlistGuard.repair(missing, required, true, reload = true).state)
+        val throttled = Store(original)
+        assertEquals(WhitelistGuard.State.PRESENT,
+            GameAllowlistGuard.repair(throttled, required, true, reload = true) { false }.state)
+        assertEquals(0, throttled.writes)
     }
     @Test fun failsClosedOnPermissionAndRaces() {
         val denied = Store(null).apply { writable = false }
